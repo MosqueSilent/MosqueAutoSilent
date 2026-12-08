@@ -15,9 +15,10 @@
 
 - Browser demo smoke test: passed (6 scenarios). Android manifest XML and `git diff --check`: passed.
 - Local Android build could not run in this environment: no Java runtime or Android SDK Platform 36 was found, and the wrapper could not download Gradle due to restricted network access.
-- Android unit tests and device behavior have not been verified for this revision.
+- GitHub Actions Android debug build #15 for source commit `cb76bb84fe46f5596cb575f9a1dd1d82a77c48d7`: **success**. Browser smoke tests, Android unit tests, debug APK assembly and artifact upload completed.
+- Artifact: `mosque-auto-silent-debug-apk`, ID `16226208782`, 30.7 MB. Download the artifact ZIP from [Actions run #15](https://github.com/MosqueSilent/MosqueAutoSilent/actions/runs/48178959349). Artifact SHA-256: `09d210a7f20d7c90a329a35664495cc0b894508da9238043542cce26d7c4c4ad`.
+- The APK was generated and uploaded by CI; it was not downloaded to this workstation for a local install check.
 - Physical Samsung Galaxy S23 Ultra validation is still required for exact/inexact alarm timing, Samsung battery controls and force-stop behavior, background Wi-Fi association callbacks, geofence transitions and reboot restoration. Confirm background location and Notification Policy Access are granted.
-- CI must build this revision before describing its APK as verified or available. No v0.8.1 APK artifact has been verified yet.
 
 ## Previous verified GitHub Actions build (v0.7.2)
 
