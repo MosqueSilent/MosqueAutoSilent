@@ -8,8 +8,8 @@ android {
         applicationId = "org.mosqueautosilent.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.8.0"
+        versionCode = 11
+        versionName = "0.8.1"
     }
 
     compileOptions {

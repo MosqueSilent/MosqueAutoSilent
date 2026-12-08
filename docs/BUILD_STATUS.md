@@ -1,4 +1,4 @@
-# Build status for v0.8.0
+# Build status for v0.8.1
 
 ## Current implementation update
 
@@ -8,15 +8,16 @@
 - Swipe down refreshes the current page; Home and Setup refresh Wi-Fi and compare the current location with the saved geofence. Swipe right advances tabs.
 - Scheduled silence/restore now uses prayer-boundary `AlarmManager` broadcasts instead of an Activity `Handler`. Wi-Fi association and geofence transition broadcasts re-evaluate presence. The saved geofence is re-registered after reboot and app replacement.
 - The scheduler uses exact idle alarms when Android grants “Alarms & reminders” access, otherwise it falls back to an inexact idle-compatible alarm. No permanent service or recurring Wi-Fi scan loop is used. Background matching checks the currently associated SSID; nearby-network scans remain user initiated because Android throttles background scans.
-- Version: `0.8.0` (version code `10`).
+- Home now centers the Iqama countdown in a circular progress gauge, with a deep emerald surface, mint progress and gold accents. A lightweight drawn constellation/zellij pattern sits behind the existing functional pages. Light/dark palette support and all settings, status cards, and actions remain available.
+- Version: `0.8.1` (version code `11`).
 
-## Verification status for v0.8.0
+## Verification status for v0.8.1
 
 - Browser demo smoke test: passed (6 scenarios). Android manifest XML and `git diff --check`: passed.
 - Local Android build could not run in this environment: no Java runtime or Android SDK Platform 36 was found, and the wrapper could not download Gradle due to restricted network access.
 - Android unit tests and device behavior have not been verified for this revision.
 - Physical Samsung Galaxy S23 Ultra validation is still required for exact/inexact alarm timing, Samsung battery controls and force-stop behavior, background Wi-Fi association callbacks, geofence transitions and reboot restoration. Confirm background location and Notification Policy Access are granted.
-- CI must build this revision before describing its APK as verified or available. No v0.8.0 APK artifact has been verified yet.
+- CI must build this revision before describing its APK as verified or available. No v0.8.1 APK artifact has been verified yet.
 
 ## Previous verified GitHub Actions build (v0.7.2)
 

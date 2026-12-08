@@ -1,6 +1,6 @@
 # Mosque Auto-Silent
 
-## Android prototype v0.8.0
+## Android prototype v0.8.1
 
 Mosque Auto-Silent helps an attendee's Android phone silence its ringer during prayer. The Home screen lets the user independently enable selected mosque Wi-Fi, geofence presence and the prayer-time window; every enabled rule must match. The app saves and restores the phone's previous ringer profile. A selected Wi-Fi SSID is saved per mosque and remains selected when the phone is outside that network's range.
 
@@ -28,7 +28,7 @@ The More page has a native-name language dropdown with flag markers. English, Ar
 
 Home has separate, high-contrast refresh icons for Wi-Fi scanning and the configured geofence. Wi-Fi strength uses a color-coded signal bars icon; the selected network still shows RSSI in dBm. The Wi-Fi picker shows the estimated signal percentage and RSSI together at the right of each SSID. Language, mosque, theme and Wi-Fi choices use searchable rounded selection sheets. The schedule uses fixed left/right columns in every app direction: Adhan on the left and Iqama on the right, with Iqama's Adhan + N minute offset beneath it. The app applies system-bar insets and scroll padding so content clears the status/navigation bars and the last rows remain reachable.
 
-Swipe down on a page refreshes its visible data; Home and Setup refresh Wi-Fi and location presence. Swipe right advances to the next tab. The Home refresh checks location against the saved geofence radius and updates its presence state immediately.
+Swipe down on a page refreshes its visible data; Home and Setup refresh Wi-Fi and location presence. Swipe right advances to the next tab. The Home refresh checks location against the saved geofence radius and updates its presence state immediately. The Home screen presents the Iqama countdown inside a circular remaining-time gauge with a deep emerald, mint and gold palette, a subtle drawn zellij/constellation background, and higher contrast status cards. The gauge shrinks toward Iqama using the current interval between scheduled prayer Iqamas.
 
 ### Background behavior
 

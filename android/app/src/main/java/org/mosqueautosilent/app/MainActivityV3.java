@@ -51,8 +51,18 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.RadialGradient;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.SweepGradient;
 import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.Drawable;
 import com.google.mlkit.common.model.DownloadConditions;
 import com.google.mlkit.nl.translate.Translation;
 import com.google.mlkit.nl.translate.Translator;
@@ -104,6 +114,7 @@ class MainActivityV3 extends AppCompatActivity {
     private TextView homeCountdown;
     private TextView homeCountdownLabel;
     private TextView homeNextPrayer;
+    private IqamaCountdownView homeCountdownRing;
     private TextView homeProfile;
     private TextView sessionStatus;
     private TextView attendeeStatus;
@@ -234,7 +245,7 @@ class MainActivityV3 extends AppCompatActivity {
 
     private void buildUi() {
         LinearLayout shell = column();
-        shell.setBackgroundResource(R.drawable.bg_zellij);
+        shell.setBackground(new AtmosphereDrawable(colors, isNightMode()));
         shell.setLayoutDirection("ar".equals(appLanguageCode) || "fa".equals(appLanguageCode) || "he".equals(appLanguageCode) || "ur".equals(appLanguageCode)
             ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         shell.setPadding(dp(18), dp(12), dp(18), dp(8));
@@ -250,10 +261,10 @@ class MainActivityV3 extends AppCompatActivity {
         mosqueHeader = textRaw(selectedMosque.name + (selectedMosque.id.equals("tarfaya") ? " · Meknes" : ""), 12, colors.muted, false);
         brand.addView(mosqueHeader);
         header.addView(brand, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView version = text("0.8", 11, colors.green, true);
+        TextView version = text("0.8.1", 11, colors.green, true);
         version.setGravity(Gravity.CENTER);
         version.setBackground(roundRect(colors.goodSoft, dp(14), colors.goodSoft));
-        header.addView(version, new LinearLayout.LayoutParams(dp(44), dp(30)));
+        header.addView(version, new LinearLayout.LayoutParams(dp(52), dp(30)));
         shell.addView(header);
         addSpace(shell, 10);
 
@@ -342,20 +353,62 @@ class MainActivityV3 extends AppCompatActivity {
     }
 
     private void buildHomePage(LinearLayout page) {
-        page.addView(text("PRAYER STATUS", 11, colors.muted, true));
-        addSpace(page, 8);
-        LinearLayout hero = column();
-        hero.setPadding(dp(20), dp(19), dp(20), dp(19));
-        hero.setBackground(roundRect(colors.hero, dp(24), colors.hero));
-        homeCountdownLabel = text("NEXT IQAMA", 11, colors.heroMuted, true);
-        hero.addView(homeCountdownLabel);
-        homeCountdown = text("--:--:--", 36, Color.WHITE, true);
-        homeCountdown.setPadding(0, dp(5), 0, dp(3));
-        hero.addView(homeCountdown);
+        TextView section = text("◷  PRAYER STATUS", 11, colors.muted, true);
+        section.setPadding(dp(12), dp(8), dp(12), dp(8));
+        section.setBackground(roundRect(colors.surface, dp(14), colors.border));
+        page.addView(section, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        addSpace(page, 4);
+
+        FrameLayout counter = new FrameLayout(this);
+        homeCountdownRing = new IqamaCountdownView(this);
+        counter.addView(homeCountdownRing, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        LinearLayout counterContent = column();
+        counterContent.setGravity(Gravity.CENTER);
+        counterContent.setPadding(dp(20), dp(24), dp(20), dp(24));
+        homeCountdownLabel = text("COUNTDOWN TO IQAMA", 12, colors.heroMuted, true);
+        homeCountdownLabel.setGravity(Gravity.CENTER);
+        counterContent.addView(homeCountdownLabel);
+        homeCountdown = text("--:--:--", 47, Color.WHITE, true);
+        homeCountdown.setGravity(Gravity.CENTER);
+        homeCountdown.setIncludeFontPadding(false);
+        homeCountdown.setLetterSpacing(0.015f);
+        LinearLayout.LayoutParams countdownParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        countdownParams.topMargin = dp(7);
+        counterContent.addView(homeCountdown, countdownParams);
         homeNextPrayer = text("Prayer times are unavailable", 14, Color.WHITE, true);
-        hero.addView(homeNextPrayer);
-        hero.addView(text("Silence begins 30 seconds before Iqama", 12, colors.heroMuted, false));
-        page.addView(hero);
+        homeNextPrayer.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams nextPrayerParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nextPrayerParams.topMargin = dp(8);
+        counterContent.addView(homeNextPrayer, nextPrayerParams);
+        TextView leadTime = text("Silence begins 30 seconds before Iqama", 11, colors.heroMuted, false);
+        leadTime.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams leadParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        leadParams.topMargin = dp(18);
+        counterContent.addView(leadTime, leadParams);
+        counter.addView(counterContent, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        page.addView(counter, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(340)));
+
+        addSpace(page, 3);
+        LinearLayout statusRow = row();
+        FrameLayout wifiCard = signalCard("WI-FI", "Not detected", "Select a network in Setup", colors.waiting, colors.waitingSoft, true);
+        FrameLayout geoCard = signalCard("GEOFENCE", "Outside", "Set a location in Setup", colors.waiting, colors.waitingSoft, false);
+        statusRow.addView(wifiCard, new LinearLayout.LayoutParams(0, dp(124), 1f));
+        View gap = new View(this);
+        statusRow.addView(gap, new LinearLayout.LayoutParams(dp(10), 1));
+        statusRow.addView(geoCard, new LinearLayout.LayoutParams(0, dp(124), 1f));
+        page.addView(statusRow);
+
+        addSpace(page, 10);
+        homeModeStatus = statusPill("Waiting for conditions", colors.waiting, colors.waitingSoft);
+        page.addView(homeModeStatus);
+        addSpace(page, 8);
+        homeProfile = text("Phone profile: " + AudioProfileController.modeName(audioController.currentMode()), 13, colors.muted, true);
+        homeProfile.setPadding(dp(14), dp(12), dp(14), dp(12));
+        homeProfile.setBackground(roundRect(colors.surface, dp(16), colors.border));
+        page.addView(homeProfile);
+        addSpace(page, 10);
+        page.addView(text("STATUS KEY", 10, colors.muted, true));
+        addLegend(page);
 
         addSpace(page, 12);
         addSection(page, "AUTOMATION RULES");
@@ -387,26 +440,6 @@ class MainActivityV3 extends AppCompatActivity {
         rules.addView(text("All enabled rules must match. With prayer timing off, silence follows the enabled presence rules until you leave or end Salat.",
             12, colors.muted, false));
         page.addView(rules);
-
-        addSpace(page, 13);
-        LinearLayout statusRow = row();
-        FrameLayout wifiCard = signalCard("WI-FI", "Not detected", "Select a network in Setup", colors.waiting, colors.waitingSoft, true);
-        FrameLayout geoCard = signalCard("GEOFENCE", "Outside", "Set a location in Setup", colors.waiting, colors.waitingSoft, false);
-        statusRow.addView(wifiCard, new LinearLayout.LayoutParams(0, dp(124), 1f));
-        View gap = new View(this);
-        statusRow.addView(gap, new LinearLayout.LayoutParams(dp(10), 1));
-        statusRow.addView(geoCard, new LinearLayout.LayoutParams(0, dp(124), 1f));
-        page.addView(statusRow);
-
-        addSpace(page, 10);
-        homeModeStatus = statusPill("Waiting for conditions", colors.waiting, colors.waitingSoft);
-        page.addView(homeModeStatus);
-        homeProfile = text("Phone profile: " + AudioProfileController.modeName(audioController.currentMode()), 13, colors.muted, false);
-        homeProfile.setPadding(dp(3), dp(8), dp(3), dp(2));
-        page.addView(homeProfile);
-        addSpace(page, 12);
-        page.addView(text("STATUS KEY", 10, colors.muted, true));
-        addLegend(page);
     }
 
     private void buildSetupPage(LinearLayout page) {
@@ -1052,6 +1085,7 @@ class MainActivityV3 extends AppCompatActivity {
         }
         homeCountdownLabel.setText(L(active ? "NEXT IQAMA AFTER THIS SALAT" : "COUNTDOWN TO IQAMA"));
         homeCountdown.setText(nextAt > 0 ? formatMs(nextAt - now) : "--:--:--");
+        if (homeCountdownRing != null) homeCountdownRing.setProgress(countdownProgress(now, nextAt));
         boolean anyRuleEnabled = ruleWifiEnabled || ruleGeoEnabled || ruleTimeEnabled;
         homeModeStatus.setText(L(active ? "●  SALAT ACTIVE · SILENT" : !anyRuleEnabled ? "●  AUTOMATION PAUSED" : wifi && inside ? "●  PRESENCE READY · WAITING FOR IQAMA" : "●  WAITING FOR CONDITIONS"));
         homeModeStatus.setTextColor(active ? colors.good : anyRuleEnabled && wifi && inside ? colors.good : colors.waiting);
@@ -1060,6 +1094,20 @@ class MainActivityV3 extends AppCompatActivity {
         homeProfile.setText(L("Phone profile · " + AudioProfileController.modeName(audioController.currentMode()) +
             (active && activeRestoreAt > 0 ? "   ·   restores " + timeOf(activeRestoreAt) : "")));
         homeProfile.setTextColor(colors.muted);
+    }
+
+    private float countdownProgress(long now, long iqamaAt) {
+        if (iqamaAt <= now) return 0f;
+        long previousAt = 0L;
+        LocalDate today = LocalDate.now(ZoneId.of("Africa/Casablanca"));
+        for (int offset = -1; offset <= 1; offset++) {
+            for (PrayerSchedule.Event event : PrayerSchedule.forDate(this, today.plusDays(offset))) {
+                if (event.iqamaAt < iqamaAt && event.iqamaAt > previousAt) previousAt = event.iqamaAt;
+            }
+        }
+        long interval = previousAt > 0L ? iqamaAt - previousAt : 12L * 60L * 60L * 1000L;
+        if (interval <= 0L) interval = 12L * 60L * 60L * 1000L;
+        return Math.max(0f, Math.min(1f, (float) (iqamaAt - now) / interval));
     }
 
     private void updateImamPage() {
@@ -1481,6 +1529,182 @@ class MainActivityV3 extends AppCompatActivity {
                 canvas.drawRoundRect(left, height - barHeight, left + barWidth, height, barWidth / 2f, barWidth / 2f, paint);
             }
         }
+    }
+
+    private final class IqamaCountdownView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF circle = new RectF();
+        private float progress = 0f;
+
+        IqamaCountdownView(Context context) { super(context); }
+
+        void setProgress(float value) {
+            float next = Math.max(0f, Math.min(1f, value));
+            if (Math.abs(progress - next) > 0.001f) {
+                progress = next;
+                invalidate();
+            }
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float size = Math.min(getWidth(), getHeight());
+            float cx = getWidth() * 0.5f;
+            float cy = getHeight() * 0.5f;
+            float radius = size * 0.435f;
+
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new RadialGradient(cx, cy, radius * 1.12f,
+                new int[]{colors.hero, colors.background}, null, Shader.TileMode.CLAMP));
+            canvas.drawCircle(cx, cy, radius * 1.12f, paint);
+            paint.setShader(null);
+
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(1));
+            paint.setColor(Color.argb(isNightMode() ? 42 : 32, Color.red(colors.good), Color.green(colors.good), Color.blue(colors.good)));
+            canvas.drawCircle(cx, cy, radius * 1.22f, paint);
+            canvas.drawCircle(cx, cy, radius * 1.14f, paint);
+            canvas.drawOval(new RectF(cx - radius * 1.25f, cy - radius * 0.55f,
+                cx + radius * 1.25f, cy + radius * 0.55f), paint);
+            canvas.drawOval(new RectF(cx - radius * 0.55f, cy - radius * 1.25f,
+                cx + radius * 0.55f, cy + radius * 1.25f), paint);
+
+            for (int i = 0; i < 48; i++) {
+                if (i % 4 != 0) continue;
+                double angle = Math.toRadians(i * 7.5 - 90);
+                float inner = radius * 1.04f;
+                float outer = radius * (i % 12 == 0 ? 1.12f : 1.08f);
+                paint.setStrokeWidth(dp(i % 12 == 0 ? 1.3f : 0.8f));
+                canvas.drawLine(cx + (float) Math.cos(angle) * inner, cy + (float) Math.sin(angle) * inner,
+                    cx + (float) Math.cos(angle) * outer, cy + (float) Math.sin(angle) * outer, paint);
+            }
+
+            paint.setColor(Color.argb(isNightMode() ? 25 : 20, 131, 226, 187));
+            paint.setStrokeWidth(dp(1));
+            canvas.drawCircle(cx, cy, radius, paint);
+            circle.set(cx - radius, cy - radius, cx + radius, cy + radius);
+            paint.setStrokeWidth(dp(9));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setColor(isNightMode() ? Color.rgb(22, 72, 61) : Color.rgb(218, 235, 225));
+            canvas.drawArc(circle, -90f, 360f, false, paint);
+            if (progress > 0f) {
+                paint.setShader(new SweepGradient(cx, cy,
+                    new int[]{Color.rgb(197, 239, 160), colors.good, Color.rgb(65, 204, 174), colors.good},
+                    new float[]{0f, 0.36f, 0.72f, 1f}));
+                canvas.save();
+                canvas.rotate(-90f, cx, cy);
+                canvas.drawArc(circle, 0f, progress * 360f, false, paint);
+                canvas.restore();
+                paint.setShader(null);
+                double endAngle = Math.toRadians(-90f + progress * 360f);
+                float endX = cx + (float) Math.cos(endAngle) * radius;
+                float endY = cy + (float) Math.sin(endAngle) * radius;
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(Color.rgb(203, 241, 171));
+                canvas.drawCircle(endX, endY, dp(5), paint);
+            }
+
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.BUTT);
+            paint.setStrokeWidth(dp(1));
+            paint.setColor(Color.argb(isNightMode() ? 65 : 45, Color.red(colors.border), Color.green(colors.border), Color.blue(colors.border)));
+            canvas.drawCircle(cx, cy, radius * 0.87f, paint);
+
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.argb(isNightMode() ? 130 : 95, Color.red(colors.green), Color.green(colors.green), Color.blue(colors.green)));
+            drawOrbitStar(canvas, cx - radius * 1.08f, cy - radius * 0.58f, dp(3));
+            drawOrbitStar(canvas, cx + radius * 1.07f, cy + radius * 0.47f, dp(3));
+            drawOrbitStar(canvas, cx + radius * 0.77f, cy - radius * 0.91f, dp(2));
+            canvas.drawCircle(cx - radius * 0.92f, cy + radius * 0.72f, dp(2), paint);
+            canvas.drawCircle(cx + radius * 0.96f, cy - radius * 0.18f, dp(2), paint);
+        }
+
+        private void drawOrbitStar(Canvas canvas, float x, float y, float radius) {
+            Path star = new Path();
+            for (int i = 0; i < 8; i++) {
+                double angle = Math.toRadians(i * 45 - 90);
+                float r = i % 2 == 0 ? radius : radius * 0.28f;
+                float px = x + (float) Math.cos(angle) * r;
+                float py = y + (float) Math.sin(angle) * r;
+                if (i == 0) star.moveTo(px, py); else star.lineTo(px, py);
+            }
+            star.close();
+            canvas.drawPath(star, paint);
+        }
+    }
+
+    private final class AtmosphereDrawable extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final UiPalette palette;
+        private final boolean dark;
+
+        AtmosphereDrawable(UiPalette palette, boolean dark) {
+            this.palette = palette;
+            this.dark = dark;
+        }
+
+        @Override public void draw(Canvas canvas) {
+            Rect bounds = getBounds();
+            float width = bounds.width();
+            float height = bounds.height();
+            if (width <= 0 || height <= 0) return;
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new LinearGradient(0, 0, width * 0.8f, height,
+                dark ? new int[]{Color.rgb(5, 25, 21), Color.rgb(10, 48, 39), Color.rgb(5, 27, 22)} :
+                    new int[]{Color.rgb(246, 251, 247), Color.rgb(229, 242, 233), Color.rgb(241, 248, 242)},
+                null, Shader.TileMode.CLAMP));
+            canvas.drawRect(bounds, paint);
+            paint.setShader(new RadialGradient(width * 0.52f, height * 0.39f, width * 0.74f,
+                new int[]{dark ? Color.argb(60, 40, 151, 111) : Color.argb(24, 36, 140, 103), palette.background},
+                null, Shader.TileMode.CLAMP));
+            canvas.drawRect(bounds, paint);
+            paint.setShader(null);
+
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(0.8f));
+            paint.setColor(Color.argb(dark ? 18 : 22, Color.red(palette.green), Color.green(palette.green), Color.blue(palette.green)));
+            float cx = width * 0.52f;
+            float cy = height * 0.43f;
+            for (int i = 1; i <= 4; i++) {
+                float rx = width * (0.22f + 0.17f * i);
+                float ry = rx * 0.66f;
+                canvas.drawOval(new RectF(cx - rx, cy - ry, cx + rx, cy + ry), paint);
+            }
+            canvas.drawLine(0, cy, width, cy, paint);
+            canvas.drawLine(cx, 0, cx, height, paint);
+            canvas.drawLine(width * 0.08f, height * 0.13f, width * 0.92f, height * 0.83f, paint);
+            canvas.drawLine(width * 0.91f, height * 0.15f, width * 0.09f, height * 0.81f, paint);
+
+            paint.setColor(Color.argb(dark ? 21 : 28, Color.red(palette.green), Color.green(palette.green), Color.blue(palette.green)));
+            float stepX = width / 3.15f;
+            float stepY = height / 5.1f;
+            for (int row = 0; row < 6; row++) {
+                for (int col = 0; col < 4; col++) {
+                    float x = col * stepX + (row % 2 == 0 ? 0 : stepX * 0.5f);
+                    float y = row * stepY;
+                    if (x < width + dp(8)) drawZellijStar(canvas, x, y, dp(15));
+                }
+            }
+            paint.setStyle(Paint.Style.FILL);
+        }
+
+        private void drawZellijStar(Canvas canvas, float x, float y, float radius) {
+            Path star = new Path();
+            for (int i = 0; i < 16; i++) {
+                double angle = Math.toRadians(i * 22.5 - 90);
+                float r = i % 2 == 0 ? radius : radius * 0.54f;
+                float px = x + (float) Math.cos(angle) * r;
+                float py = y + (float) Math.sin(angle) * r;
+                if (i == 0) star.moveTo(px, py); else star.lineTo(px, py);
+            }
+            star.close();
+            canvas.drawPath(star, paint);
+            canvas.drawCircle(x, y, radius * 0.2f, paint);
+        }
+
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
+        @Override public void setColorFilter(ColorFilter colorFilter) { paint.setColorFilter(colorFilter); invalidateSelf(); }
+        @Override public int getOpacity() { return PixelFormat.OPAQUE; }
     }
 
     private FrameLayout signalCard(String title, String status, String detail, int tint, int background, boolean wifi) {
@@ -2145,23 +2369,23 @@ class MainActivityV3 extends AppCompatActivity {
         final int good, goodSoft, waiting, waitingSoft, bad, badSoft, buttonSoft;
 
         UiPalette(boolean dark) {
-            background = dark ? Color.rgb(12, 23, 28) : Color.rgb(243, 247, 246);
-            surface = dark ? Color.rgb(20, 36, 43) : Color.WHITE;
-            text = dark ? Color.rgb(229, 240, 239) : Color.rgb(23, 48, 58);
-            muted = dark ? Color.rgb(154, 173, 177) : Color.rgb(99, 118, 123);
-            border = dark ? Color.rgb(39, 58, 65) : Color.rgb(223, 233, 230);
-            primaryAction = dark ? Color.rgb(25, 101, 84) : Color.rgb(16, 56, 70);
+            background = dark ? Color.rgb(7, 29, 24) : Color.rgb(239, 247, 241);
+            surface = dark ? Color.rgb(16, 53, 45) : Color.WHITE;
+            text = dark ? Color.rgb(231, 245, 237) : Color.rgb(25, 56, 46);
+            muted = dark ? Color.rgb(169, 195, 182) : Color.rgb(98, 124, 109);
+            border = dark ? Color.rgb(43, 86, 72) : Color.rgb(211, 231, 217);
+            primaryAction = dark ? Color.rgb(19, 139, 105) : Color.rgb(17, 108, 79);
             onPrimary = Color.WHITE;
-            hero = Color.rgb(16, 56, 70);
-            heroMuted = Color.rgb(192, 222, 215);
-            green = dark ? Color.rgb(87, 210, 171) : Color.rgb(18, 145, 108);
-            good = dark ? Color.rgb(87, 210, 171) : Color.rgb(7, 125, 90);
-            goodSoft = dark ? Color.rgb(24, 61, 53) : Color.rgb(226, 245, 237);
-            waiting = dark ? Color.rgb(242, 190, 89) : Color.rgb(155, 103, 12);
-            waitingSoft = dark ? Color.rgb(59, 48, 29) : Color.rgb(251, 243, 222);
-            bad = dark ? Color.rgb(255, 133, 121) : Color.rgb(173, 62, 55);
-            badSoft = dark ? Color.rgb(62, 38, 39) : Color.rgb(251, 233, 230);
-            buttonSoft = dark ? Color.rgb(33, 53, 61) : Color.rgb(231, 240, 237);
+            hero = dark ? Color.rgb(9, 43, 35) : Color.rgb(22, 77, 58);
+            heroMuted = dark ? Color.rgb(169, 218, 197) : Color.rgb(201, 230, 212);
+            green = dark ? Color.rgb(105, 225, 183) : Color.rgb(23, 145, 103);
+            good = dark ? Color.rgb(98, 229, 186) : Color.rgb(15, 126, 86);
+            goodSoft = dark ? Color.rgb(19, 67, 53) : Color.rgb(226, 244, 231);
+            waiting = dark ? Color.rgb(236, 194, 101) : Color.rgb(155, 103, 12);
+            waitingSoft = dark ? Color.rgb(64, 52, 28) : Color.rgb(251, 243, 222);
+            bad = dark ? Color.rgb(244, 135, 119) : Color.rgb(173, 62, 55);
+            badSoft = dark ? Color.rgb(68, 40, 35) : Color.rgb(251, 233, 230);
+            buttonSoft = dark ? Color.rgb(24, 66, 55) : Color.rgb(231, 240, 232);
         }
     }
 }
