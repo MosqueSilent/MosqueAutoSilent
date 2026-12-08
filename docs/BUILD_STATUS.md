@@ -8,11 +8,14 @@
 - Schedule rows keep Adhan on the left and Iqama on the right, including when the rest of the screen is RTL. Prayer names follow the selected app direction.
 - Wi-Fi choices show the signal percentage and RSSI dBm in a reserved right-side column.
 
-## Build status
+## Verified GitHub Actions build
 
 - Version: `0.7.2` (version code `9`).
-- Previous verified release: v0.7.1, commit `5069ed33a16188cf638d26b6546600ddb7c0f975`, [Actions run #12](https://github.com/MosqueSilent/MosqueAutoSilent/actions/runs/43948762809) — **success**.
-- v0.7.2 has not yet been built; this workspace has no Java runtime or Android SDK Platform 36. Build after pushing and record the new CI artifact here.
+- Source commit: `6b73c77535de68d4ebc78eb8fb013703ea2a9fb6`.
+- Workflow: [Android debug build #13](https://github.com/MosqueSilent/MosqueAutoSilent/actions/runs/48166500255) — **success**.
+- Browser smoke checks, Android unit tests, debug assembly, and artifact upload completed successfully.
+- Artifact: `mosque-auto-silent-debug-apk`, ID `16219444784`, expires 2026-12-22. Open the Actions run above and download the artifact ZIP.
+- Artifact archive SHA-256: `8472d64d1822f6aed2cd70086a6b73389f5b93c1674ca0bdb5245db5bea08c8a`.
 
 ## Still requires Samsung Galaxy S23 Ultra validation
 

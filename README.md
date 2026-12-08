@@ -56,7 +56,7 @@ cd android
 ./gradlew assembleDebug
 ```
 
-Expected build output: `android/app/build/outputs/apk/debug/app-debug.apk`. The latest verified v0.7.1 APK is available in the [GitHub Actions artifact](https://github.com/MosqueSilent/MosqueAutoSilent/actions/runs/43948762809); v0.7.2 contains additional language refresh, schedule layout, geofence feedback, and Wi-Fi picker fixes and awaits CI verification. GitHub Actions runs the browser smoke test and Android unit tests, builds the APK, and uploads `mosque-auto-silent-debug-apk`.
+Expected build output: `android/app/build/outputs/apk/debug/app-debug.apk`. The verified v0.7.2 APK is available in [GitHub Actions run #13](https://github.com/MosqueSilent/MosqueAutoSilent/actions/runs/48166500255) as the `mosque-auto-silent-debug-apk` artifact. See [docs/BUILD_STATUS.md](docs/BUILD_STATUS.md) for its artifact ID and archive checksum. GitHub Actions runs the browser smoke test and Android unit tests, builds the APK, and uploads the artifact.
 
 ## Prototype limits
 
