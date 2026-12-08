@@ -22,12 +22,8 @@ public class GeofenceReceiver extends BroadcastReceiver {
         else return;
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         prefs.edit().putBoolean(KEY_INSIDE, inside).commit();
-        // A geofence exit is a safety restore and must work even when the UI is
-        // not running. Enter events only update presence; activation remains local
-        // to the foreground prototype where SSID and timing are evaluated.
-        if (!inside && prefs.getBoolean("mosque_active", false)) {
-            boolean restored = new AudioProfileController(context).restore();
-            if (restored) prefs.edit().putBoolean("mosque_active", false).commit();
-        }
+        // Both transitions run the same local checks as the prayer alarm so a
+        // geofence event can activate or safely restore without the UI process.
+        PrayerAlarmReceiver.evaluate(context, prefs, System.currentTimeMillis());
     }
 }

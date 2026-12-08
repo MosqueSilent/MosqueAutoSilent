@@ -8,9 +8,18 @@ import android.content.SharedPreferences;
 /** Restores an interrupted local session after the phone restarts. */
 public final class BootRestoreReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
-        if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
+        if (intent == null) return;
+        String action = intent.getAction();
+        boolean boot = Intent.ACTION_BOOT_COMPLETED.equals(action);
+        if (!boot && !Intent.ACTION_TIME_CHANGED.equals(action) && !Intent.ACTION_TIMEZONE_CHANGED.equals(action) &&
+                !Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) return;
         SharedPreferences prefs = context.getSharedPreferences(GeofenceReceiver.PREFS, Context.MODE_PRIVATE);
-        boolean restored = new AudioProfileController(context).restore();
-        if (restored) prefs.edit().putBoolean("mosque_active", false).commit();
+        if (boot) {
+            boolean restored = new AudioProfileController(context).restore();
+            if (restored) prefs.edit().putBoolean("mosque_active", false).remove("active_iqama_at").remove("active_restore_at")
+                .putBoolean(GeofenceReceiver.KEY_INSIDE, false).commit();
+            GeofenceManager.restoreSavedGeofence(context);
+        } else if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) GeofenceManager.restoreSavedGeofence(context);
+        BackgroundPrayerScheduler.scheduleNext(context);
     }
 }

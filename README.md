@@ -1,8 +1,8 @@
 # Mosque Auto-Silent
 
-## Android prototype v0.7.2
+## Android prototype v0.8.0
 
-Mosque Auto-Silent helps an attendee's Android phone silence its ringer during prayer. Activation requires both a selected Wi-Fi SSID and geofence presence. The app saves and restores the phone's previous ringer profile.
+Mosque Auto-Silent helps an attendee's Android phone silence its ringer during prayer. The Home screen lets the user independently enable selected mosque Wi-Fi, geofence presence and the prayer-time window; every enabled rule must match. The app saves and restores the phone's previous ringer profile. A selected Wi-Fi SSID is saved per mosque and remains selected when the phone is outside that network's range.
 
 ### Prayer timing
 
@@ -16,7 +16,7 @@ The currently supported Tarfaya calendar is bundled for 2026. Iqama is calculate
 | Maghrib | 10 minutes |
 | Isha | 15 minutes |
 
-Silence starts 30 seconds before Iqama. Restore defaults to 10 minutes after Iqama and is configurable from 1 to 30 minutes. The app does not use Tarfaya's calendar for another selected mosque.
+Silence starts 30 seconds before Iqama. Restore defaults to 10 minutes after Iqama and is configurable from 1 to 30 minutes in Setup. When the prayer-time rule is off, enabled presence rules silence the phone until a required presence condition ends or the local Imam ends Salat. The app does not use Tarfaya's calendar for another selected mosque.
 
 ### Mosque, language and appearance
 
@@ -27,6 +27,12 @@ The More page has a native-name language dropdown with flag markers. English, Ar
 ### Home signals and refresh
 
 Home has separate, high-contrast refresh icons for Wi-Fi scanning and the configured geofence. Wi-Fi strength uses a color-coded signal bars icon; the selected network still shows RSSI in dBm. The Wi-Fi picker shows the estimated signal percentage and RSSI together at the right of each SSID. Language, mosque, theme and Wi-Fi choices use searchable rounded selection sheets. The schedule uses fixed left/right columns in every app direction: Adhan on the left and Iqama on the right, with Iqama's Adhan + N minute offset beneath it. The app applies system-bar insets and scroll padding so content clears the status/navigation bars and the last rows remain reachable.
+
+Swipe down on a page refreshes its visible data; Home and Setup refresh Wi-Fi and location presence. Swipe right advances to the next tab. The Home refresh checks location against the saved geofence radius and updates its presence state immediately.
+
+### Background behavior
+
+The app does not run a permanent foreground service or poll Wi-Fi in a loop. It schedules prayer-boundary and restore alarms, reacts to Android Wi-Fi association and geofence transition events, and restores the saved geofence after reboot or app update. Setup explains and links to Android's optional “Alarms & reminders” special access: exact alarm access improves prayer-time accuracy; without it Android receives an inexact idle-compatible alarm that it may delay. Wi-Fi matching in the background uses the currently connected SSID (and not a recurring scan); Android throttles background Wi-Fi scans, so keep the phone configured to auto-join the mosque network. Samsung battery controls and force-stop can still delay or block events.
 
 ### Imam controls and boundaries
 
@@ -64,5 +70,5 @@ Expected build output: `android/app/build/outputs/apk/debug/app-debug.apk`. The 
 - Background geofencing requires precise location and, on Android 10+, background location permission. Confirm the mosque geofence center/radius on site.
 - Notification Policy Access is required for ringer changes. If access is revoked during restoration, the app leaves the saved restore pending.
 - The only prayer calendar is Tarfaya's 2026 Adhan calendar. Other local mosque profiles need their own schedule data before automatic timing is available. This is not a live feed.
-- Scheduled scans depend on the app process. Process death, Doze, OEM battery management and background geofence behavior need physical-device testing.
+- Exact timing without special alarm access is not guaranteed. Process death, Doze, Samsung battery management, force-stop, Wi-Fi association broadcasts and geofence behavior need physical-device testing. Background Wi-Fi checks do not continuously scan nearby access points.
 - The Imam action changes sound on this phone only. The attendee roster and mosque-wide control require an approved, deployed backend and authenticated clients; none is connected.

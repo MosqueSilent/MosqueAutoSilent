@@ -5,6 +5,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.location.Location;
 import android.os.Build;
 import androidx.core.content.ContextCompat;
 import com.google.android.gms.location.Geofence;
@@ -48,6 +49,34 @@ public final class GeofenceManager {
         }
     }
 
+    /** Refreshes location on demand and updates the saved fence's inside state. */
+    public void refreshGeofencePresence(Callback callback) {
+        boolean fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        if (!fine) { callback.onResult(false, "Grant precise location to refresh the current position."); return; }
+        try {
+            LocationServices.getFusedLocationProviderClient(context)
+                .getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
+                .addOnSuccessListener(location -> {
+                    if (location == null) { callback.onResult(false, "Current location is unavailable. Turn on Android Location and refresh again."); return; }
+                    android.content.SharedPreferences prefs = context.getSharedPreferences(GeofenceReceiver.PREFS, Context.MODE_PRIVATE);
+                    String state = "Current location · %.5f, %.5f · accuracy ±%.0f m";
+                    if (prefs.contains("geofence_lat_e6") && prefs.contains("geofence_lon_e6")) {
+                        double latitude = prefs.getLong("geofence_lat_e6", 0L) / 1_000_000d;
+                        double longitude = prefs.getLong("geofence_lon_e6", 0L) / 1_000_000d;
+                        float radius = prefs.getInt("geofence_radius", 100);
+                        float[] distance = new float[1];
+                        Location.distanceBetween(location.getLatitude(), location.getLongitude(), latitude, longitude, distance);
+                        boolean inside = distance[0] <= radius;
+                        prefs.edit().putBoolean(GeofenceReceiver.KEY_INSIDE, inside).commit();
+                        state += inside ? " · inside saved geofence" : " · outside saved geofence";
+                    }
+                    callback.onResult(true, String.format(Locale.getDefault(), state,
+                        location.getLatitude(), location.getLongitude(), location.getAccuracy()));
+                })
+                .addOnFailureListener(error -> callback.onResult(false, "Could not refresh current location: " + error.getMessage()));
+        } catch (SecurityException ex) { callback.onResult(false, "Location permission is missing."); }
+    }
+
     public void armAtCurrentLocation(float radiusMetres, Callback callback) {
         boolean fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
         boolean background = Build.VERSION.SDK_INT < 29 || ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED;
@@ -82,11 +111,26 @@ public final class GeofenceManager {
                 .addGeofence(geofence).build();
             try {
                 client.addGeofences(request, getPendingIntent())
-                    .addOnSuccessListener(unused -> callback.onResult(true,
-                        "Geofence armed: " + label + " · " + latitude + ", " + longitude + " · " + radiusMetres + " m radius."))
+                    .addOnSuccessListener(unused -> {
+                        context.getSharedPreferences(GeofenceReceiver.PREFS, Context.MODE_PRIVATE).edit()
+                            .putLong("geofence_lat_e6", Math.round(latitude * 1_000_000d))
+                            .putLong("geofence_lon_e6", Math.round(longitude * 1_000_000d))
+                            .putInt("geofence_radius", Math.round(radiusMetres)).commit();
+                        callback.onResult(true, "Geofence armed: " + label + " · " + latitude + ", " + longitude + " · " + radiusMetres + " m radius.");
+                    })
                     .addOnFailureListener(error -> callback.onResult(false, "Geofence registration failed: " + error.getMessage()));
             } catch (SecurityException ex) { callback.onResult(false, "Location permission is missing: " + ex.getMessage()); }
         } catch (IllegalArgumentException ex) { callback.onResult(false, "Invalid geofence settings: " + ex.getMessage()); }
+    }
+
+    /** Re-registers the stored hardware-backed fence after boot or app replacement. */
+    public static void restoreSavedGeofence(Context context) {
+        android.content.SharedPreferences prefs = context.getSharedPreferences(GeofenceReceiver.PREFS, Context.MODE_PRIVATE);
+        if (!prefs.contains("geofence_lat_e6") || !prefs.contains("geofence_lon_e6")) return;
+        double latitude = prefs.getLong("geofence_lat_e6", 0L) / 1_000_000d;
+        double longitude = prefs.getLong("geofence_lon_e6", 0L) / 1_000_000d;
+        float radius = prefs.getInt("geofence_radius", 100);
+        new GeofenceManager(context).armAtCoordinates(latitude, longitude, radius, "saved mosque zone", (ok, message) -> { });
     }
 
     private PendingIntent getPendingIntent() {

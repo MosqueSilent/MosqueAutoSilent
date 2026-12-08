@@ -1,6 +1,7 @@
 package org.mosqueautosilent.app;
 
 import android.Manifest;
+import android.app.AlarmManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -19,6 +20,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.GestureDetector;
 import android.text.InputType;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -113,6 +115,15 @@ class MainActivityV3 extends AppCompatActivity {
     private Button endPrayerButton;
     private SeekBar durationSeek;
     private TextView durationText;
+    private SwitchCompat ruleWifiSwitch;
+    private SwitchCompat ruleGeoSwitch;
+    private SwitchCompat ruleTimeSwitch;
+    private boolean ruleWifiEnabled = true;
+    private boolean ruleGeoEnabled = true;
+    private boolean ruleTimeEnabled = true;
+    private TextView[] navigationTabs;
+    private TextView alarmAccessStatus;
+    private Button alarmAccessButton;
     private SwitchCompat demoWifiSwitch;
     private SwitchCompat demoGeoSwitch;
     private String appLanguageCode = "en";
@@ -170,12 +181,6 @@ class MainActivityV3 extends AppCompatActivity {
             handler.postDelayed(this, 1000L);
         }
     };
-    private final Runnable preIqamaScan = new Runnable() {
-        @Override public void run() {
-            if (hasWifiPermissions()) scanWifi(false);
-        }
-    };
-
     @Override protected void onCreate(Bundle savedInstanceState) {
         SharedPreferences preferences = getSharedPreferences(GeofenceReceiver.PREFS, MODE_PRIVATE);
         AppCompatDelegate.setDefaultNightMode(preferences.getInt(KEY_THEME_MODE, AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM));
@@ -192,7 +197,10 @@ class MainActivityV3 extends AppCompatActivity {
         wifiScanner = new WifiScanner(this);
         geofenceManager = new GeofenceManager(this);
         audioController = new AudioProfileController(this);
-        selectedSsid = store.getString("selected_ssid", "");
+        selectedSsid = WifiProfileStore.load(store, selectedMosque.id);
+        ruleWifiEnabled = store.getBoolean("rule_wifi_enabled", true);
+        ruleGeoEnabled = store.getBoolean("rule_geofence_enabled", true);
+        ruleTimeEnabled = store.getBoolean("rule_prayer_time_enabled", true);
         demoInside = store.getBoolean(GeofenceReceiver.KEY_INSIDE, false);
         durationMinutes = clamp(store.getInt("duration_minutes", PrayerWindow.DEFAULT_DURATION_MINUTES), 1, 30);
         geofenceRadiusMetres = clamp(store.getInt("geofence_radius", 100), 50, 400);
@@ -200,7 +208,7 @@ class MainActivityV3 extends AppCompatActivity {
         activeIqamaAt = store.getLong("active_iqama_at", 0L);
         activeRestoreAt = store.getLong("active_restore_at", 0L);
         active = store.getBoolean("mosque_active", false) || audioController.hasPendingRestore();
-        if (active && activeRestoreAt <= 0L) {
+        if (active && activeRestoreAt <= 0L && ruleTimeEnabled) {
             boolean restored = audioController.restore();
             active = !restored;
             if (restored) {
@@ -219,7 +227,8 @@ class MainActivityV3 extends AppCompatActivity {
         buildUi();
         if (!isBuiltInLanguage(appLanguageCode)) prepareTranslationModel();
         refreshScheduleRows();
-        schedulePreIqamaScan();
+        schedulePrayerAlarms();
+        BackgroundPrayerScheduler.scheduleNext(this);
         evaluateState();
     }
 
@@ -241,7 +250,7 @@ class MainActivityV3 extends AppCompatActivity {
         mosqueHeader = textRaw(selectedMosque.name + (selectedMosque.id.equals("tarfaya") ? " · Meknes" : ""), 12, colors.muted, false);
         brand.addView(mosqueHeader);
         header.addView(brand, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView version = text("0.7", 11, colors.green, true);
+        TextView version = text("0.8", 11, colors.green, true);
         version.setGravity(Gravity.CENTER);
         version.setBackground(roundRect(colors.goodSoft, dp(14), colors.goodSoft));
         header.addView(version, new LinearLayout.LayoutParams(dp(44), dp(30)));
@@ -253,6 +262,7 @@ class MainActivityV3 extends AppCompatActivity {
         navigation.setBackground(roundRect(colors.surface, dp(18), colors.border));
         String[] labels = {"Home", "Setup", "Schedule", "Imam", "More"};
         TextView[] tabs = new TextView[labels.length];
+        navigationTabs = tabs;
         for (int i = 0; i < labels.length; i++) {
             final int page = i;
             TextView tab = text(labels[i], 11, i == selectedPage ? colors.onPrimary : colors.muted, true);
@@ -283,6 +293,23 @@ class MainActivityV3 extends AppCompatActivity {
         LinearLayout[] pageBodies = new LinearLayout[5];
         for (int i = 0; i < pageBodies.length; i++) {
             ScrollView scroll = new ScrollView(this);
+            final int gesturePage = i;
+            GestureDetector gestures = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+                @Override public boolean onFling(android.view.MotionEvent start, android.view.MotionEvent end, float velocityX, float velocityY) {
+                    float dx = end.getX() - start.getX();
+                    float dy = end.getY() - start.getY();
+                    if (dy > dp(90) && Math.abs(dy) > Math.abs(dx) * 1.2f) {
+                        refreshPage(gesturePage);
+                        return true;
+                    }
+                    if (dx > dp(90) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+                        showAndSelectPage((gesturePage + 1) % (PAGE_MORE + 1));
+                        return true;
+                    }
+                    return false;
+                }
+            });
+            scroll.setOnTouchListener((view, event) -> { gestures.onTouchEvent(event); return false; });
             scroll.setFillViewport(true);
             LinearLayout body = column();
             body.setPadding(dp(7), dp(4), dp(7), dp(36));
@@ -329,6 +356,37 @@ class MainActivityV3 extends AppCompatActivity {
         hero.addView(homeNextPrayer);
         hero.addView(text("Silence begins 30 seconds before Iqama", 12, colors.heroMuted, false));
         page.addView(hero);
+
+        addSpace(page, 12);
+        addSection(page, "AUTOMATION RULES");
+        LinearLayout rules = card();
+        ruleWifiSwitch = addRuleSwitch(rules, "Selected mosque Wi-Fi", ruleWifiEnabled, checked -> {
+            ruleWifiEnabled = checked;
+            store.edit().putBoolean("rule_wifi_enabled", checked).apply();
+            evaluateState();
+        });
+        ruleGeoSwitch = addRuleSwitch(rules, "Inside mosque geofence", ruleGeoEnabled, checked -> {
+            ruleGeoEnabled = checked;
+            store.edit().putBoolean("rule_geofence_enabled", checked).apply();
+            evaluateState();
+        });
+        ruleTimeSwitch = addRuleSwitch(rules, "Prayer time window", ruleTimeEnabled, checked -> {
+            ruleTimeEnabled = checked;
+            store.edit().putBoolean("rule_prayer_time_enabled", checked).apply();
+            if (!checked && active) {
+                activeRestoreAt = 0L;
+                store.edit().remove("active_restore_at").apply();
+                BackgroundPrayerScheduler.cancelRestore(this);
+            } else if (checked && active && activeRestoreAt <= 0L) {
+                restoreSound("Prayer timing enabled");
+            }
+            schedulePrayerAlarms();
+            BackgroundPrayerScheduler.scheduleNext(this);
+            evaluateState();
+        });
+        rules.addView(text("All enabled rules must match. With prayer timing off, silence follows the enabled presence rules until you leave or end Salat.",
+            12, colors.muted, false));
+        page.addView(rules);
 
         addSpace(page, 13);
         LinearLayout statusRow = row();
@@ -407,9 +465,51 @@ class MainActivityV3 extends AppCompatActivity {
         selectedMosqueZone.setOnClickListener(v -> ensureSelectedMosqueGeofence());
         page.addView(locationCard);
 
-        addSection(page, "ACTIVATION RULE");
-        page.addView(text("Selected Wi-Fi + inside the geofence + within the prayer window", 14, colors.text, true));
-        page.addView(text("Both presence signals are required. This device scans Wi-Fi and refreshes its geofence from here.", 12, colors.muted, false));
+        addSection(page, "RESTORE DURATION");
+        LinearLayout timing = card();
+        timing.addView(text("Automatic restore after Iqama", 14, colors.text, true));
+        durationText = text("Restore · " + durationMinutes + " minutes after Iqama", 13, colors.muted, false);
+        timing.addView(durationText);
+        durationSeek = new SeekBar(this);
+        durationSeek.setMax(29);
+        durationSeek.setProgress(durationMinutes - 1);
+        timing.addView(durationSeek);
+        durationSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                durationMinutes = progress + 1;
+                durationText.setText(L("Restore · " + durationMinutes + " minutes after Iqama"));
+                store.edit().putInt("duration_minutes", durationMinutes).apply();
+                schedulePrayerAlarms();
+                BackgroundPrayerScheduler.scheduleNext(MainActivityV3.this);
+                evaluateState();
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        timing.addView(text("Set from 1 to 30 minutes. Default: 10 minutes.", 12, colors.muted, false));
+        page.addView(timing);
+
+        addSection(page, "PRECISE BACKGROUND TIMING");
+        LinearLayout alarmCard = card();
+        AlarmManager alarmManager = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+        boolean exactAllowed = Build.VERSION.SDK_INT < 31 || (alarmManager != null && alarmManager.canScheduleExactAlarms());
+        alarmAccessStatus = text(exactAllowed ? "Precise prayer alarms are enabled." :
+            "Android may delay prayer automation until precise alarm access is granted.", 13, colors.text, true);
+        alarmCard.addView(alarmAccessStatus);
+        alarmAccessButton = button(exactAllowed ? "Open alarm access settings" : "Enable precise background timing", false);
+        alarmCard.addView(alarmAccessButton, matchWrap());
+        alarmAccessButton.setOnClickListener(v -> {
+            if (Build.VERSION.SDK_INT >= 31) {
+                try { startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    android.net.Uri.parse("package:" + getPackageName()))); }
+                catch (RuntimeException ignored) { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + getPackageName()))); }
+            } else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:" + getPackageName())));
+        });
+        alarmCard.addView(text("Only prayer boundaries and restores are scheduled; the app does not run a polling service. Android or Samsung battery controls can still delay background events.",
+            12, colors.muted, false));
+        page.addView(alarmCard);
     }
 
     private void buildSchedulePage(LinearLayout page) {
@@ -421,24 +521,7 @@ class MainActivityV3 extends AppCompatActivity {
         addSection(page, "SILENT WINDOW");
         LinearLayout timing = card();
         timing.addView(text("Start · 30 seconds before Iqama", 14, colors.text, true));
-        durationText = text("Restore · 10 minutes after Iqama", 13, colors.muted, false);
-        timing.addView(durationText);
-        durationSeek = new SeekBar(this);
-        durationSeek.setMax(29);
-        durationSeek.setProgress(durationMinutes - 1);
-        timing.addView(durationSeek);
-        durationSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                durationMinutes = progress + 1;
-                durationText.setText(L("Restore · " + durationMinutes + " minutes after Iqama"));
-                store.edit().putInt("duration_minutes", durationMinutes).apply();
-                schedulePreIqamaScan();
-                evaluateState();
-            }
-            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
-            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
-        });
-        timing.addView(text("Restore duration can be set from 1 to 30 minutes. Default: 10 minutes.", 12, colors.muted, false));
+        timing.addView(text("Restore · " + durationMinutes + " minutes after Iqama (change in Setup)", 13, colors.muted, false));
         page.addView(timing);
 
         addSection(page, "DEVICE TEST");
@@ -611,12 +694,16 @@ class MainActivityV3 extends AppCompatActivity {
             if (demoGeoSwitch != null) demoGeoSwitch.setChecked(false);
         }
         selectedMosque = profile;
+        selectedSsid = WifiProfileStore.load(store, profile.id);
         store.edit().putString("selected_mosque_id", profile.id).apply();
+        if (ssidSelector != null) ssidSelector.setText(L(selectedSsid.isEmpty() ?
+            "Refresh networks to choose an SSID" : selectedSsid) + "     \u2304");
         if (mosqueHeader != null) mosqueHeader.setText(profile.name + (profile.id.equals("tarfaya") ? " · Meknes" : ""));
         if (locationInfo != null) locationInfo.setText(L(profile.hasPrayerCalendar
             ? "Selected mosque location: Tarfaya, Meknes." : "Selected mosque saved. Its prayer calendar is not configured yet."));
         refreshScheduleRows();
-        schedulePreIqamaScan();
+        schedulePrayerAlarms();
+        BackgroundPrayerScheduler.scheduleNext(this);
         evaluateState();
     }
 
@@ -885,6 +972,12 @@ class MainActivityV3 extends AppCompatActivity {
     }
 
     private void evaluateState() {
+        boolean storedActive = store.getBoolean("mosque_active", false) || audioController.hasPendingRestore();
+        if (storedActive != active) {
+            active = storedActive;
+            activeIqamaAt = store.getLong("active_iqama_at", 0L);
+            activeRestoreAt = store.getLong("active_restore_at", 0L);
+        }
         if (scheduleRows != null && !LocalDate.now(ZoneId.of("Africa/Casablanca")).equals(displayedDate)) refreshScheduleRows();
         long now = System.currentTimeMillis();
         if (testIqamaAt > 0 && now >= PrayerWindow.restoresAt(testIqamaAt, durationMinutes)) {
@@ -904,16 +997,23 @@ class MainActivityV3 extends AppCompatActivity {
                 candidateIqamaAt = event.iqamaAt;
             }
         }
-        boolean wifi = effectiveWifiPresent(now);
-        boolean inside = demoInside || store.getBoolean(GeofenceReceiver.KEY_INSIDE, false);
+        boolean wifiCondition = effectiveWifiPresent(now);
+        boolean insideCondition = demoInside || store.getBoolean(GeofenceReceiver.KEY_INSIDE, false);
+        boolean wifi = !ruleWifiEnabled || wifiCondition;
+        boolean inside = !ruleGeoEnabled || insideCondition;
         long targetStart = candidateIqamaAt > 0 ? PrayerWindow.silenceStartsAt(candidateIqamaAt) : Long.MAX_VALUE;
         long targetEnd = candidateIqamaAt > 0 ? PrayerWindow.restoresAt(candidateIqamaAt, durationMinutes) : 0L;
-        boolean inWindow = candidateIqamaAt > 0 && now >= targetStart && now < targetEnd;
+        boolean inWindow = !ruleTimeEnabled || (candidateIqamaAt > 0 && now >= targetStart && now < targetEnd);
         long releasedFor = store.getLong("released_iqama_at", 0L);
+        if (!wifi || !inside) store.edit().putBoolean("released_until_presence_exit", false).apply();
 
-        if (!active && wifi && inside && inWindow && releasedFor != candidateIqamaAt) activateSound(candidateIqamaAt, targetEnd);
+        boolean anyRuleEnabled = ruleWifiEnabled || ruleGeoEnabled || ruleTimeEnabled;
+        if (!anyRuleEnabled && active) restoreSound("Automation rules disabled");
+        if (!active && anyRuleEnabled && wifi && inside && inWindow && (!ruleTimeEnabled || releasedFor != candidateIqamaAt))
+            if (ruleTimeEnabled || !store.getBoolean("released_until_presence_exit", false))
+                activateSound(ruleTimeEnabled ? candidateIqamaAt : 0L, ruleTimeEnabled ? targetEnd : 0L);
         if (active && (!wifi || !inside)) restoreSound(!wifi ? "Selected Wi-Fi left range" : "Geofence exited");
-        if (active && activeRestoreAt > 0 && now >= activeRestoreAt) restoreSound("Restore duration elapsed");
+        if (active && ruleTimeEnabled && activeRestoreAt > 0 && now >= activeRestoreAt) restoreSound("Restore duration elapsed");
 
         updateHome(wifi, inside, candidatePrayer, candidateIqamaAt, now);
         updateImamPage();
@@ -921,18 +1021,19 @@ class MainActivityV3 extends AppCompatActivity {
 
     private void updateHome(boolean wifi, boolean inside, String prayer, long targetAt, long now) {
         if (homeWifiStatus == null) return;
-        boolean wifiConfigured = manualWifiOverride || !selectedSsid.isEmpty();
+        boolean wifiConfigured = !ruleWifiEnabled || manualWifiOverride || !selectedSsid.isEmpty();
         WifiScanner.Network selectedNetwork = null;
         for (WifiScanner.Network network : wifiNetworks) if (network.ssid.equals(selectedSsid)) selectedNetwork = network;
         String strength = selectedNetwork == null ? "" : "\n" + L("RSSI") + " " + selectedNetwork.rssiDbm + " dBm";
         if (homeWifiSignalBars != null) homeWifiSignalBars.setSignal(selectedNetwork == null ? 0 : selectedNetwork.signalPercent);
-        homeWifiStatus.setText(L("WI-FI") + "\n" + L(wifi ? "PRESENT" : wifiConfigured ? "NOT DETECTED" : "NOT SET") +
+        homeWifiStatus.setText(L("WI-FI") + "\n" + L(!ruleWifiEnabled ? "RULE OFF" : wifi ? "PRESENT" : wifiConfigured ? "NOT DETECTED" : "NOT SET") +
             (selectedSsid.isEmpty() ? "" : "\n" + selectedSsid) + strength);
-        homeWifiStatus.setTextColor(wifi ? colors.good : wifiConfigured ? colors.bad : colors.waiting);
-        if (homeWifiIcon != null) homeWifiIcon.setColorFilter(wifi ? colors.good : wifiConfigured ? colors.bad : colors.waiting);
-        homeWifiStatus.setBackground(roundRect(wifi ? colors.goodSoft : wifiConfigured ? colors.badSoft : colors.waitingSoft,
-            dp(19), wifi ? colors.goodSoft : wifiConfigured ? colors.badSoft : colors.waitingSoft));
-        homeGeoStatus.setText(L("GEOFENCE") + "\n" + L(inside ? "INSIDE" : "OUTSIDE") + "\n" +
+        int wifiTone = !ruleWifiEnabled ? colors.waiting : wifi ? colors.good : wifiConfigured ? colors.bad : colors.waiting;
+        int wifiSoft = !ruleWifiEnabled ? colors.waitingSoft : wifi ? colors.goodSoft : wifiConfigured ? colors.badSoft : colors.waitingSoft;
+        homeWifiStatus.setTextColor(wifiTone);
+        if (homeWifiIcon != null) homeWifiIcon.setColorFilter(wifiTone);
+        homeWifiStatus.setBackground(roundRect(wifiSoft, dp(19), wifiSoft));
+        homeGeoStatus.setText(L("GEOFENCE") + "\n" + L(!ruleGeoEnabled ? "RULE OFF" : inside ? "INSIDE" : "OUTSIDE") + "\n" +
             L(geofenceRadiusMetres + " m radius"));
         homeGeoStatus.setTextColor(inside ? colors.good : colors.bad);
         if (homeGeoIcon != null) homeGeoIcon.setColorFilter(inside ? colors.good : colors.bad);
@@ -951,12 +1052,13 @@ class MainActivityV3 extends AppCompatActivity {
         }
         homeCountdownLabel.setText(L(active ? "NEXT IQAMA AFTER THIS SALAT" : "COUNTDOWN TO IQAMA"));
         homeCountdown.setText(nextAt > 0 ? formatMs(nextAt - now) : "--:--:--");
-        homeModeStatus.setText(L(active ? "●  SALAT ACTIVE · SILENT" : wifi && inside ? "●  PRESENCE READY · WAITING FOR IQAMA" : "●  WAITING FOR CONDITIONS"));
-        homeModeStatus.setTextColor(active ? colors.good : wifi && inside ? colors.good : colors.waiting);
-        homeModeStatus.setBackground(roundRect(active ? colors.goodSoft : wifi && inside ? colors.goodSoft : colors.waitingSoft,
-            dp(15), active ? colors.goodSoft : wifi && inside ? colors.goodSoft : colors.waitingSoft));
+        boolean anyRuleEnabled = ruleWifiEnabled || ruleGeoEnabled || ruleTimeEnabled;
+        homeModeStatus.setText(L(active ? "●  SALAT ACTIVE · SILENT" : !anyRuleEnabled ? "●  AUTOMATION PAUSED" : wifi && inside ? "●  PRESENCE READY · WAITING FOR IQAMA" : "●  WAITING FOR CONDITIONS"));
+        homeModeStatus.setTextColor(active ? colors.good : anyRuleEnabled && wifi && inside ? colors.good : colors.waiting);
+        homeModeStatus.setBackground(roundRect(active ? colors.goodSoft : anyRuleEnabled && wifi && inside ? colors.goodSoft : colors.waitingSoft,
+            dp(15), active ? colors.goodSoft : anyRuleEnabled && wifi && inside ? colors.goodSoft : colors.waitingSoft));
         homeProfile.setText(L("Phone profile · " + AudioProfileController.modeName(audioController.currentMode()) +
-            (active ? "   ·   restores " + timeOf(activeRestoreAt) : "")));
+            (active && activeRestoreAt > 0 ? "   ·   restores " + timeOf(activeRestoreAt) : "")));
         homeProfile.setTextColor(colors.muted);
     }
 
@@ -976,6 +1078,7 @@ class MainActivityV3 extends AppCompatActivity {
     private boolean effectiveWifiPresent(long now) {
         if (manualWifiOverride) return true;
         if (selectedSsid.isEmpty()) return false;
+        if (PrayerAlarmReceiver.isSelectedWifiConnected(this, store)) return true;
         return lastFreshScan > 0 && ssids.contains(selectedSsid) &&
             (active || now - lastFreshScan <= 120_000L);
     }
@@ -998,6 +1101,8 @@ class MainActivityV3 extends AppCompatActivity {
             .putLong("active_restore_at", activeRestoreAt)
             .putInt("silence_sessions", store.getInt("silence_sessions", 0) + 1)
             .commit();
+        BackgroundPrayerScheduler.scheduleRestore(this, restoreAt);
+        BackgroundPrayerScheduler.scheduleNext(this);
         Toast.makeText(this, L("Silent mode on · previous profile saved"), Toast.LENGTH_SHORT).show();
     }
 
@@ -1018,8 +1123,11 @@ class MainActivityV3 extends AppCompatActivity {
         if (imamRelease) {
             edit.putLong("released_iqama_at", releasedIqama)
                 .putInt("imam_release_count", store.getInt("imam_release_count", 0) + 1);
+            if (!ruleTimeEnabled) edit.putBoolean("released_until_presence_exit", true);
         }
         edit.commit();
+        BackgroundPrayerScheduler.cancelRestore(this);
+        BackgroundPrayerScheduler.scheduleNext(this);
         Toast.makeText(this, L("Restored " + AudioProfileController.modeName(audioController.currentMode()) + " · " + reason),
             Toast.LENGTH_SHORT).show();
     }
@@ -1055,7 +1163,7 @@ class MainActivityV3 extends AppCompatActivity {
             if (fresh) lastFreshScan = System.currentTimeMillis();
             if (ssidSelector != null) ssidSelector.setText(L(selectedSsid.isEmpty()
                 ? (ssids.isEmpty() ? "No networks found" : "Select a Wi-Fi network") : selectedSsid) + "     \u2304");
-            wifiScanInfo.setText(L((fresh ? "Fresh scan" : "Cached / throttled scan") + " · " + found.size() + " networks · " +
+            if (wifiScanInfo != null) wifiScanInfo.setText(L((fresh ? "Fresh scan" : "Cached / throttled scan") + " · " + found.size() + " networks · " +
                 new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date())));
             evaluateState();
             if (showToast) Toast.makeText(this, L("Wi-Fi list refreshed"), Toast.LENGTH_SHORT).show();
@@ -1102,7 +1210,10 @@ class MainActivityV3 extends AppCompatActivity {
             option.addView(strength, new LinearLayout.LayoutParams(dp(94), ViewGroup.LayoutParams.MATCH_PARENT));
             option.setOnClickListener(v -> {
                 selectedSsid = network.ssid;
-                store.edit().putString("selected_ssid", selectedSsid).apply();
+                SharedPreferences.Editor networkSave = store.edit().putString(WifiProfileStore.key(selectedMosque.id), selectedSsid);
+                if ("tarfaya".equals(selectedMosque.id)) networkSave.putString("selected_ssid", selectedSsid);
+                networkSave.apply();
+                BackgroundPrayerScheduler.scheduleNext(this);
                 if (ssidSelector != null) ssidSelector.setText(selectedSsid + "     \u2304");
                 evaluateState();
                 dialog.dismiss();
@@ -1131,9 +1242,10 @@ class MainActivityV3 extends AppCompatActivity {
             permissionRequest.launch(new String[]{Manifest.permission.ACCESS_FINE_LOCATION});
             return;
         }
-        locationInfo.setText(L("Refreshing current location…"));
-        geofenceManager.refreshCurrentLocation((ok, message) -> runOnUiThread(() -> {
-            locationInfo.setText(L(message));
+        if (locationInfo != null) locationInfo.setText(L("Refreshing current location…"));
+        geofenceManager.refreshGeofencePresence((ok, message) -> runOnUiThread(() -> {
+            if (locationInfo != null) locationInfo.setText(L(message));
+            evaluateState();
             if (!ok) Toast.makeText(this, L(message), Toast.LENGTH_LONG).show();
         }));
     }
@@ -1168,16 +1280,12 @@ class MainActivityV3 extends AppCompatActivity {
     private void setTestIqama(long delayMs) {
         testIqamaAt = System.currentTimeMillis() + delayMs;
         store.edit().putLong("test_iqama_at", testIqamaAt).remove("released_iqama_at").apply();
-        schedulePreIqamaScan();
+        schedulePrayerAlarms();
         evaluateState();
     }
 
-    private void schedulePreIqamaScan() {
-        handler.removeCallbacks(preIqamaScan);
-        long now = System.currentTimeMillis();
-        long iqama = testIqamaAt > now ? testIqamaAt : nextFutureIqama(now);
-        if (iqama <= 0) return;
-        handler.postDelayed(preIqamaScan, Math.max(0L, iqama - 60_000L - now));
+    private void schedulePrayerAlarms() {
+        BackgroundPrayerScheduler.scheduleNext(this);
     }
 
     private long nextFutureIqama(long now) {
@@ -1199,10 +1307,54 @@ class MainActivityV3 extends AppCompatActivity {
             pageContainer.getChildAt(i).setVisibility(i == index ? View.VISIBLE : View.GONE);
     }
 
+    private void showAndSelectPage(int index) {
+        if (index < PAGE_HOME || index > PAGE_MORE || navigationTabs == null) return;
+        selectedPage = index;
+        store.edit().putInt("selected_page", selectedPage).apply();
+        for (int i = 0; i < navigationTabs.length; i++) {
+            navigationTabs[i].setTextColor(i == index ? colors.onPrimary : colors.muted);
+            navigationTabs[i].setBackground(roundRect(i == index ? colors.primaryAction : colors.surface, dp(14),
+                i == index ? colors.primaryAction : colors.surface));
+        }
+        showPage(index);
+    }
+
+    private void refreshPage(int page) {
+        if (page == PAGE_HOME || page == PAGE_SETUP) {
+            if (hasWifiPermissions()) scanWifi(false);
+            refreshLocationOnly();
+        } else if (page == PAGE_SCHEDULE) {
+            refreshScheduleRows();
+            schedulePrayerAlarms();
+        } else {
+            evaluateState();
+            if (page == PAGE_MORE && !isBuiltInLanguage(appLanguageCode)) prepareTranslationModel();
+        }
+    }
+
+    private SwitchCompat addRuleSwitch(LinearLayout parent, String label, boolean checked, Consumer<Boolean> change) {
+        SwitchCompat control = new SwitchCompat(this);
+        control.setText(L(label));
+        control.setTextColor(colors.text);
+        control.setChecked(checked);
+        control.setOnCheckedChangeListener((button, value) -> change.accept(value));
+        parent.addView(control);
+        return control;
+    }
+
     private void addPageTitle(LinearLayout page, String title, String subtitle) {
         page.addView(text(title, 23, colors.text, true));
         page.addView(text(subtitle, 12, colors.muted, false));
         addSpace(page, 10);
+    }
+
+    private void refreshAlarmAccessUi() {
+        if (alarmAccessStatus == null || alarmAccessButton == null) return;
+        AlarmManager manager = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+        boolean allowed = Build.VERSION.SDK_INT < 31 || (manager != null && manager.canScheduleExactAlarms());
+        alarmAccessStatus.setText(L(allowed ? "Precise prayer alarms are enabled." :
+            "Android may delay prayer automation until precise alarm access is granted."));
+        alarmAccessButton.setText(L(allowed ? "Open alarm access settings" : "Enable precise background timing"));
     }
 
     private void applyAppDirection(View view) {
@@ -1969,7 +2121,9 @@ class MainActivityV3 extends AppCompatActivity {
         handler.post(ticker);
         if (hasWifiPermissions()) scanWifi(false);
         refreshScheduleRows();
-        schedulePreIqamaScan();
+        schedulePrayerAlarms();
+        BackgroundPrayerScheduler.scheduleNext(this);
+        refreshAlarmAccessUi();
     }
 
     @Override protected void onPause() {

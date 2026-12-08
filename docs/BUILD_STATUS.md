@@ -1,4 +1,24 @@
-# Build status for v0.7.2
+# Build status for v0.8.0
+
+## Current implementation update
+
+- Each mosque stores its own selected SSID. Switching mosque profiles restores the matching saved network choice instead of losing the selection when out of range.
+- Home exposes independent Wi-Fi, geofence and prayer-time switches. All enabled rules must match. Presence-only mode silences until an enabled presence condition ends or the local Imam ends Salat; disabling every rule leaves automation inactive.
+- Restore duration remains 1–30 minutes (10-minute default) and is now configured in Setup.
+- Swipe down refreshes the current page; Home and Setup refresh Wi-Fi and compare the current location with the saved geofence. Swipe right advances tabs.
+- Scheduled silence/restore now uses prayer-boundary `AlarmManager` broadcasts instead of an Activity `Handler`. Wi-Fi association and geofence transition broadcasts re-evaluate presence. The saved geofence is re-registered after reboot and app replacement.
+- The scheduler uses exact idle alarms when Android grants “Alarms & reminders” access, otherwise it falls back to an inexact idle-compatible alarm. No permanent service or recurring Wi-Fi scan loop is used. Background matching checks the currently associated SSID; nearby-network scans remain user initiated because Android throttles background scans.
+- Version: `0.8.0` (version code `10`).
+
+## Verification status for v0.8.0
+
+- Browser demo smoke test: passed (6 scenarios). Android manifest XML and `git diff --check`: passed.
+- Local Android build could not run in this environment: no Java runtime or Android SDK Platform 36 was found, and the wrapper could not download Gradle due to restricted network access.
+- Android unit tests and device behavior have not been verified for this revision.
+- Physical Samsung Galaxy S23 Ultra validation is still required for exact/inexact alarm timing, Samsung battery controls and force-stop behavior, background Wi-Fi association callbacks, geofence transitions and reboot restoration. Confirm background location and Notification Policy Access are granted.
+- CI must build this revision before describing its APK as verified or available. No v0.8.0 APK artifact has been verified yet.
+
+## Previous verified GitHub Actions build (v0.7.2)
 
 ## Changes in this update
 
