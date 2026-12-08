@@ -1,21 +1,18 @@
-# Build status for v0.7.1
+# Build status for v0.7.2
 
 ## Changes in this update
 
-- English, Arabic and French are bundled and work without language-model downloads. Other ML Kit languages remain searchable and use on-device translation after their model download.
-- Schedule rows label the Iqama and Adhan columns. Iqama time appears on the left with its Adhan-based offset, and Adhan time appears on the right.
-- Optional-language translation refreshes preserve the selected tab. Selecting French does not start ML Kit or recreate the activity after translation.
+- Removed Hebrew from the language picker.
+- Optional ML Kit languages refresh the screen only once after one or more new translations finish; failed translations do not trigger recurring refreshes.
+- The current-location geofence action reports progress and marks the newly centered zone present immediately after successful registration.
+- Schedule rows keep Adhan on the left and Iqama on the right, including when the rest of the screen is RTL. Prayer names follow the selected app direction.
+- Wi-Fi choices show the signal percentage and RSSI dBm in a reserved right-side column.
 
-## Verified GitHub Actions build
+## Build status
 
-- Version: `0.7.1` (version code `8`).
-- Source commit: `5069ed33a16188cf638d26b6546600ddb7c0f975` — [view commit](https://github.com/MosqueSilent/MosqueAutoSilent/commit/5069ed33a16188cf638d26b6546600ddb7c0f975).
-- Workflow: [Android debug build #12](https://github.com/MosqueSilent/MosqueAutoSilent/actions/runs/43948762809) — **success**.
-- Browser smoke tests, Android unit tests, `assembleDebug`, and artifact upload completed successfully.
-- Artifact: `mosque-auto-silent-debug-apk`, ID `14267510417`, expires 2026-11-30. Download it from the Actions run above.
-- Artifact archive SHA-256: `d889e8f0b1a5ab132dc43a914af2d42000a57e9644398d0332c91f27ba7f221a`.
-- APK package: `org.mosqueautosilent.app`; verified `versionCode=8`, `versionName=0.7.1`, `minSdk=26`, `targetSdk=35`, and `compileSdk=36` from the downloaded APK.
-- APK SHA-256: `F376413BAD2A64260825FBC2C6974CF44606BAC0DC0B610855FB1A24823C64B8`.
+- Version: `0.7.2` (version code `9`).
+- Previous verified release: v0.7.1, commit `5069ed33a16188cf638d26b6546600ddb7c0f975`, [Actions run #12](https://github.com/MosqueSilent/MosqueAutoSilent/actions/runs/43948762809) — **success**.
+- v0.7.2 has not yet been built; this workspace has no Java runtime or Android SDK Platform 36. Build after pushing and record the new CI artifact here.
 
 ## Still requires Samsung Galaxy S23 Ultra validation
 

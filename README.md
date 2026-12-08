@@ -1,6 +1,6 @@
 # Mosque Auto-Silent
 
-## Android prototype v0.7.1
+## Android prototype v0.7.2
 
 Mosque Auto-Silent helps an attendee's Android phone silence its ringer during prayer. Activation requires both a selected Wi-Fi SSID and geofence presence. The app saves and restores the phone's previous ringer profile.
 
@@ -26,7 +26,7 @@ The More page has a native-name language dropdown with flag markers. English, Ar
 
 ### Home signals and refresh
 
-Home has separate, high-contrast refresh icons for Wi-Fi scanning and the configured geofence. Wi-Fi strength uses a color-coded signal bars icon; the selected network still shows RSSI in dBm. Language, mosque, theme and Wi-Fi choices use searchable rounded selection sheets. The schedule labels the columns Iqama and Adhan: Iqama time appears on the left with its Adhan + N minute offset, and Adhan time appears on the right. The app applies system-bar insets and scroll padding so content clears the status/navigation bars and the last rows remain reachable.
+Home has separate, high-contrast refresh icons for Wi-Fi scanning and the configured geofence. Wi-Fi strength uses a color-coded signal bars icon; the selected network still shows RSSI in dBm. The Wi-Fi picker shows the estimated signal percentage and RSSI together at the right of each SSID. Language, mosque, theme and Wi-Fi choices use searchable rounded selection sheets. The schedule uses fixed left/right columns in every app direction: Adhan on the left and Iqama on the right, with Iqama's Adhan + N minute offset beneath it. The app applies system-bar insets and scroll padding so content clears the status/navigation bars and the last rows remain reachable.
 
 ### Imam controls and boundaries
 
@@ -56,7 +56,7 @@ cd android
 ./gradlew assembleDebug
 ```
 
-Expected build output: `android/app/build/outputs/apk/debug/app-debug.apk`. The latest verified v0.7.1 APK is available in the [GitHub Actions artifact](https://github.com/MosqueSilent/MosqueAutoSilent/actions/runs/43948762809); see [docs/BUILD_STATUS.md](docs/BUILD_STATUS.md) for the artifact ID and checksum. GitHub Actions runs the browser smoke test and Android unit tests, builds the APK, and uploads `mosque-auto-silent-debug-apk`.
+Expected build output: `android/app/build/outputs/apk/debug/app-debug.apk`. The latest verified v0.7.1 APK is available in the [GitHub Actions artifact](https://github.com/MosqueSilent/MosqueAutoSilent/actions/runs/43948762809); v0.7.2 contains additional language refresh, schedule layout, geofence feedback, and Wi-Fi picker fixes and awaits CI verification. GitHub Actions runs the browser smoke test and Android unit tests, builds the APK, and uploads `mosque-auto-silent-debug-apk`.
 
 ## Prototype limits
 

@@ -119,21 +119,28 @@ class MainActivityV3 extends AppCompatActivity {
     private Translator translator;
     private boolean translationReady;
     private boolean translating;
+    private boolean translationChanged;
     private final ArrayDeque<String> translationQueue = new ArrayDeque<>();
     private final Set<String> queuedTranslations = new HashSet<>();
+    private final Set<String> failedTranslations = new HashSet<>();
     private final Map<String, String> translationCache = new HashMap<>();
-    private final Runnable translationRefresh = () -> recreate();
+    private final Runnable translationRefresh = () -> {
+        if (translationChanged) {
+            translationChanged = false;
+            recreate();
+        }
+    };
     private TextView translationInfo;
     private static final String[] LANGUAGE_CODES = {
-        "en","ar","fr","af","be","bg","bn","ca","cs","cy","da","de","el","eo","es","et","fa","fi","ga","gl","gu","he","hi","hr","ht","hu","id","is","it","ja","ka","kn","ko","lt","lv","mk","mr","ms","mt","nl","no","pl","pt","ro","ru","sk","sl","sq","sv","sw","ta","te","th","tl","tr","uk","ur","vi","zh"
+        "en","ar","fr","af","be","bg","bn","ca","cs","cy","da","de","el","eo","es","et","fa","fi","ga","gl","gu","hi","hr","ht","hu","id","is","it","ja","ka","kn","ko","lt","lv","mk","mr","ms","mt","nl","no","pl","pt","ro","sk","sl","sq","sv","sw","ta","te","th","tl","tr","uk","ur","vi","zh"
 
     };
     private static final String[] LANGUAGE_NAMES = {
-        "English","العربية","Français","Afrikaans","Беларуская","Български","বাংলা","Català","Čeština","Cymraeg","Dansk","Deutsch","Ελληνικά","Esperanto","Español","Eesti","فارسی","Suomi","Gaeilge","Galego","ગુજરાતી","עברית","हिन्दी","Hrvatski","Kreyòl ayisyen","Magyar","Bahasa Indonesia","Íslenska","Italiano","日本語","ქართული","ಕನ್ನಡ","한국어","Lietuvių","Latviešu","Македонски","मराठी","Bahasa Melayu","Malti","Nederlands","Norsk","Polski","Português","Română","Русский","Slovenčina","Slovenščina","Shqip","Svenska","Kiswahili","தமிழ்","తెలుగు","ไทย","Filipino","Türkçe","Українська","اردو","Tiếng Việt","中文"
+        "English","العربية","Français","Afrikaans","Беларуская","Български","বাংলা","Català","Čeština","Cymraeg","Dansk","Deutsch","Ελληνικά","Esperanto","Español","Eesti","فارسی","Suomi","Gaeilge","Galego","ગુજરાતી","हिन्दी","Hrvatski","Kreyòl ayisyen","Magyar","Bahasa Indonesia","Íslenska","Italiano","日本語","ქართული","ಕನ್ನಡ","한국어","Lietuvių","Latviešu","Македонски","मराठी","Bahasa Melayu","Malti","Nederlands","Norsk","Polski","Português","Română","Русский","Slovenčina","Slovenščina","Shqip","Svenska","Kiswahili","தமிழ்","తెలుగు","ไทย","Filipino","Türkçe","Українська","اردو","Tiếng Việt","中文"
 
     };
     private static final String[] LANGUAGE_FLAGS = {
-        "🇬🇧","🇲🇦","🇫🇷","🇿🇦","🇧🇾","🇧🇬","🇧🇩","🇪🇸","🇨🇿","🏴","🇩🇰","🇩🇪","🇬🇷","🌐","🇪🇸","🇪🇪","🇮🇷","🇫🇮","🇮🇪","🇪🇸","🇮🇳","🇮🇱","🇮🇳","🇭🇷","🇭🇹","🇭🇺","🇮🇩","🇮🇸","🇮🇹","🇯🇵","🇬🇪","🇮🇳","🇰🇷","🇱🇹","🇱🇻","🇲🇰","🇮🇳","🇲🇾","🇲🇹","🇳🇱","🇳🇴","🇵🇱","🇵🇹","🇷🇴","🇷🇺","🇸🇰","🇸🇮","🇦🇱","🇸🇪","🇰🇪","🇮🇳","🇮🇳","🇹🇭","🇵🇭","🇹🇷","🇺🇦","🇵🇰","🇻🇳","🇨🇳"
+        "🇬🇧","🇲🇦","🇫🇷","🇿🇦","🇧🇾","🇧🇬","🇧🇩","🇪🇸","🇨🇿","🏴","🇩🇰","🇩🇪","🇬🇷","🌐","🇪🇸","🇪🇪","🇮🇷","🇫🇮","🇮🇪","🇪🇸","🇮🇳","🇮🇳","🇭🇷","🇭🇹","🇭🇺","🇮🇩","🇮🇸","🇮🇹","🇯🇵","🇬🇪","🇮🇳","🇰🇷","🇱🇹","🇱🇻","🇲🇰","🇮🇳","🇲🇾","🇲🇹","🇳🇱","🇳🇴","🇵🇱","🇵🇹","🇷🇴","🇷🇺","🇸🇰","🇸🇮","🇦🇱","🇸🇪","🇰🇪","🇮🇳","🇮🇳","🇹🇭","🇵🇭","🇹🇷","🇺🇦","🇵🇰","🇻🇳","🇨🇳"
 
     };
     private ImageView homeWifiIcon;
@@ -839,31 +846,39 @@ class MainActivityV3 extends AppCompatActivity {
             return;
         }
         LinearLayout columnHeaders = row();
+        columnHeaders.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         columnHeaders.setPadding(dp(14), dp(2), dp(14), dp(5));
-        TextView iqamaHeader = text("Iqama", 13, colors.green, true);
         TextView adhanHeader = text("Adhan", 13, colors.muted, true);
-        adhanHeader.setGravity(Gravity.END);
-        columnHeaders.addView(iqamaHeader, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView iqamaHeader = text("Iqama", 13, colors.green, true);
+        iqamaHeader.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         columnHeaders.addView(adhanHeader, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        columnHeaders.addView(iqamaHeader, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         scheduleRows.addView(columnHeaders);
         for (PrayerSchedule.Event event : events) {
             LinearLayout scheduleCard = column();
+            applyAppDirection(scheduleCard);
             scheduleCard.setPadding(dp(14), dp(11), dp(14), dp(11));
-            scheduleCard.setMinimumHeight(dp(88));
+            scheduleCard.setMinimumHeight(dp(100));
             scheduleCard.setBackground(roundRect(colors.surface, dp(17), colors.border));
             LinearLayout.LayoutParams outer = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             outer.bottomMargin = dp(7);
             scheduleCard.addView(text(L(event.prayer), 14, colors.text, true));
             addSpace(scheduleCard, 4);
             LinearLayout times = row();
-            LinearLayout iqama = column();
-            iqama.addView(text(timeOf(event.iqamaAt), 17, colors.green, true));
-            iqama.addView(text("Adhan " + event.offsetLabel(), 11, colors.muted, false));
-            times.addView(iqama, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            times.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             LinearLayout adhan = column();
-            adhan.setGravity(Gravity.END);
+            adhan.setGravity(Gravity.START);
             adhan.addView(text(event.adhanText, 17, colors.text, true));
             times.addView(adhan, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            LinearLayout iqama = column();
+            iqama.setGravity(Gravity.END);
+            TextView iqamaTime = text(timeOf(event.iqamaAt), 17, colors.green, true);
+            iqamaTime.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            TextView iqamaOffset = text("Adhan " + event.offsetLabel(), 11, colors.muted, false);
+            iqamaOffset.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            iqama.addView(iqamaTime);
+            iqama.addView(iqamaOffset);
+            times.addView(iqama, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             scheduleCard.addView(times);
             scheduleRows.addView(scheduleCard, outer);
         }
@@ -1060,18 +1075,31 @@ class MainActivityV3 extends AppCompatActivity {
             .setView(scroll).setNegativeButton(L("Cancel"), null).create();
         for (WifiScanner.Network network : wifiNetworks) {
             LinearLayout option = row();
+            option.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             option.setGravity(Gravity.CENTER_VERTICAL);
-            option.setPadding(dp(13), dp(8), dp(13), dp(8));
+            option.setPadding(dp(12), dp(7), dp(12), dp(7));
             option.setBackground(rippleBackground(network.ssid.equals(selectedSsid) ? colors.goodSoft : colors.surface, dp(15), colors.border));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(72));
             params.bottomMargin = dp(6);
             SignalBarsView bars = new SignalBarsView(this);
             bars.setSignal(network.signalPercent);
-            option.addView(bars, new LinearLayout.LayoutParams(dp(42), dp(28)));
+            LinearLayout.LayoutParams barsParams = new LinearLayout.LayoutParams(dp(38), dp(30));
+            barsParams.setMarginEnd(dp(9));
+            option.addView(bars, barsParams);
             LinearLayout details = column();
+            details.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
             details.addView(textRaw(network.ssid, 14, colors.text, true));
-            details.addView(text(network.rssiDbm + " dBm", 11, colors.muted, false));
-            option.addView(details, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            option.addView(details, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+            LinearLayout strength = column();
+            strength.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+            strength.setMinimumWidth(dp(94));
+            TextView percent = textRaw(network.signalPercent + "%", 14, colors.text, true);
+            percent.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            TextView rssi = textRaw(network.rssiDbm + " dBm", 11, colors.muted, false);
+            rssi.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            strength.addView(percent);
+            strength.addView(rssi);
+            option.addView(strength, new LinearLayout.LayoutParams(dp(94), ViewGroup.LayoutParams.MATCH_PARENT));
             option.setOnClickListener(v -> {
                 selectedSsid = network.ssid;
                 store.edit().putString("selected_ssid", selectedSsid).apply();
@@ -1087,9 +1115,13 @@ class MainActivityV3 extends AppCompatActivity {
 
     private void ensureLocationForGeofence() {
         if (!ensureLocationPermissions()) return;
+        locationInfo.setText(L("Setting geofence at current location…"));
         geofenceManager.armAtCurrentLocation(geofenceRadiusMetres, (ok, message) -> runOnUiThread(() -> {
-            if (ok) store.edit().putString("geofence_mode", "current").apply();
+            if (ok) {
+                store.edit().putString("geofence_mode", "current").putBoolean(GeofenceReceiver.KEY_INSIDE, true).apply();
+            }
             locationInfo.setText(L(message));
+            evaluateState();
             Toast.makeText(this, L(ok ? "Location and geofence refreshed" : message), Toast.LENGTH_LONG).show();
         }));
     }
@@ -1509,7 +1541,7 @@ class MainActivityV3 extends AppCompatActivity {
     }
 
     private void enqueueTranslation(String source) {
-        if (source == null || source.isEmpty() || translationCache.containsKey(source) || !queuedTranslations.add(source)) return;
+        if (source == null || source.isEmpty() || translationCache.containsKey(source) || failedTranslations.contains(source) || !queuedTranslations.add(source)) return;
         handler.removeCallbacks(translationRefresh);
         translationQueue.add(source);
         if (translationReady) translateNext();
@@ -1520,13 +1552,14 @@ class MainActivityV3 extends AppCompatActivity {
         String source = translationQueue.poll();
         if (source == null) {
             handler.removeCallbacks(translationRefresh);
-            handler.postDelayed(translationRefresh, 700L);
+            if (translationChanged) handler.postDelayed(translationRefresh, 150L);
             return;
         }
         translating = true;
         translator.translate(source)
             .addOnSuccessListener(result -> {
                 translationCache.put(source, result);
+                translationChanged = true;
                 try {
                     JSONObject saved = new JSONObject();
                     for (Map.Entry<String, String> entry : translationCache.entrySet()) saved.put(entry.getKey(), entry.getValue());
@@ -1538,6 +1571,7 @@ class MainActivityV3 extends AppCompatActivity {
             .addOnFailureListener(error -> {
                 translating = false;
                 queuedTranslations.remove(source);
+                failedTranslations.add(source);
                 translateNext();
             });
     }
@@ -1671,6 +1705,7 @@ class MainActivityV3 extends AppCompatActivity {
             case "Selected Wi-Fi + inside the geofence + within the prayer window": return "شبكة واي فاي المختارة + داخل النطاق + ضمن وقت الصلاة";
             case "Both presence signals are required. This device scans Wi-Fi and refreshes its geofence from here.": return "يلزم تحقق علامتي التواجد معاً. يبحث هذا الهاتف عن الشبكة ويحدّث موقع النطاق من هنا.";
             case "Iqama schedule": return "جدول الإقامة";
+            case "Setting geofence at current location…": return "جارٍ ضبط النطاق الجغرافي عند الموقع الحالي…";
             case "Times are calculated from the Tarfaya Adhan calendar and your offsets.": return "تُحسب الأوقات من تقويم أذان طرفاية والفواصل المحددة.";
             case "TODAY · ADHAN → IQAMA": return "اليوم · الأذان ← الإقامة";
             case "SILENT WINDOW": return "فترة الصمت";
@@ -1826,6 +1861,7 @@ class MainActivityV3 extends AppCompatActivity {
             case "Selected Wi-Fi + inside the geofence + within the prayer window": return "Wi-Fi sélectionné + dans la zone + pendant la période de prière";
             case "Both presence signals are required. This device scans Wi-Fi and refreshes its geofence from here.": return "Les deux critères de présence sont requis. Actualisez ici le Wi-Fi et la zone géographique.";
             case "Iqama schedule": return "Horaires de l’iqama";
+            case "Setting geofence at current location…": return "Définition de la zone à la position actuelle…";
             case "No Adhan calendar is configured for this mosque yet. Add its local prayer data before using automatic timing.": return "Aucun calendrier d’adhan n’est configuré pour cette mosquée. Ajoutez ses horaires locaux avant d’activer la programmation automatique.";
             case "Times are calculated from the selected mosque's available prayer calendar.": return "Les horaires sont calculés à partir du calendrier disponible de la mosquée sélectionnée.";
             case "Times are calculated from the Tarfaya Adhan calendar and your offsets.": return "Horaires calculés depuis le calendrier de l’adhan de Tarfaya et les décalages définis.";
