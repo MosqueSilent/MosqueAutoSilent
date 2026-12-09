@@ -21,7 +21,7 @@
 
 - Local Android build could not run: the wrapper could not download Gradle 8.11.1 because network access to services.gradle.org was unavailable, and no local Java/JDK compiler is installed.
 - Browser demo smoke test passed (6 scenarios); Android manifest/launcher XML parsing and `git diff --check` passed.
-- Android unit tests, debug build and artifact upload are pending the next GitHub Actions run for v0.9.1.
+- GitHub Actions run [#18](https://github.com/MosqueSilent/MosqueAutoSilent/actions/runs/48422022448) for source commit `1f7f6d0266061cd4e15dcd024d4583d7579c88c9` completed successfully. It ran the browser smoke test, Android unit tests and `assembleDebug`, then uploaded the actual `app-debug.apk` as `mosque-auto-silent-debug-apk` (artifact ID `16344040350`, 31.4 MB; archive SHA-256 `3d092e81001df25452423f752bdb19a28c11cba298eeccc0b19d34b1d7b119bc`). Download it from the [run's artifact section](https://github.com/MosqueSilent/MosqueAutoSilent/actions/runs/48422022448#artifacts); the artifact ZIP contains `app-debug.apk`.
 - Physical Samsung Galaxy S23 Ultra validation remains required for UI layout and RTL, map loading and pin/radius accuracy, multi-SSID matching, schedule CSV import, exact/inexact alarm timing, Samsung battery controls and force-stop behavior, background Wi-Fi association callbacks, geofence transitions and reboot restoration. Confirm background location and Notification Policy Access are granted.
 
 ## Previous verified GitHub Actions build (v0.9.0)
