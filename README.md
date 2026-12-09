@@ -1,8 +1,8 @@
 # Mosque Auto-Silent
 
-## Android prototype v0.8.1
+## Android prototype v0.9.0
 
-Mosque Auto-Silent helps an attendee's Android phone silence its ringer during prayer. The Home screen lets the user independently enable selected mosque Wi-Fi, geofence presence and the prayer-time window; every enabled rule must match. The app saves and restores the phone's previous ringer profile. A selected Wi-Fi SSID is saved per mosque and remains selected when the phone is outside that network's range.
+Mosque Auto-Silent helps an attendee's Android phone silence its ringer during prayer. The Home screen lets the user independently enable selected mosque Wi-Fi, geofence presence and the prayer-time window; every enabled rule must match. The app saves and restores the phone's previous ringer profile. One or more Wi-Fi SSIDs are saved per mosque and remain selected when the phone is outside those networks' range.
 
 ### Prayer timing
 
@@ -20,15 +20,15 @@ Silence starts 30 seconds before Iqama. Restore defaults to 10 minutes after Iqa
 
 ### Mosque, language and appearance
 
-Setup lets the operator select Tarfaya or add local mosque profiles. Add Mosque now searches by mosque name and city, with an optional nearby search biased by the phone's last known location. Choosing a result fills its coordinates; the user does not type latitude/longitude. Android's system geocoder can return no result and its locations are best guesses, so verify a selected mosque's pin on site. Tarfaya is the only profile with prayer calendar data; other profiles report that their calendar is missing and scheduled activation stays unavailable until their local timings are added. No MAWAQIT API is connected.
+Setup lets the operator select Tarfaya or add local mosque profiles. Add Mosque searches by mosque name and city, with an optional nearby search biased by the phone's last known location. The mosque's display name is editable separately from the geocoder result. Setup shows an OpenStreetMap view with an adjustable center and radius; verify the chosen pin on site. Tarfaya has its 2026 calendar bundled. Other mosques can import a CSV calendar in Setup; see [the CSV guide](docs/MOSQUE_SCHEDULE_CSV.md). No MAWAQIT API is connected.
 
-The More page has a native-name language dropdown with flag markers. English, Arabic and French are built into the app and work without a translation download. Other supported languages use Google ML Kit on-device translation; the selected language model downloads over Wi-Fi. These additional translations are machine generated and have not been reviewed for prayer or safety-critical wording. The app does not call Google Cloud Translation or require a Cloud API key. Switching languages keeps the current section selected.
+Setup contains the native-name language dropdown with flag markers, appearance, permissions and test controls. English, Arabic and French are built into the app and work without a translation download. Other supported languages use Google ML Kit on-device translation; the selected language model downloads over Wi-Fi. These additional translations are machine generated and have not been reviewed for prayer or safety-critical wording. The app does not call Google Cloud Translation or require a Cloud API key. Switching languages keeps the current section selected. The final tab is Adhkar: it contains the three supplied supplications, saved read counters, next/previous navigation and Android sharing.
 
 ### Home signals and refresh
 
-Home has separate, high-contrast refresh icons for Wi-Fi scanning and the configured geofence. Wi-Fi strength uses a color-coded signal bars icon; the selected network still shows RSSI in dBm. The Wi-Fi picker shows the estimated signal percentage and RSSI together at the right of each SSID. Language, mosque, theme and Wi-Fi choices use searchable rounded selection sheets. The schedule uses fixed left/right columns in every app direction: Adhan on the left and Iqama on the right, with Iqama's Adhan + N minute offset beneath it. The app applies system-bar insets and scroll padding so content clears the status/navigation bars and the last rows remain reachable.
+Home has separate, high-contrast refresh icons for Wi-Fi scanning and the configured geofence. Wi-Fi strength uses a color-coded signal bars icon; the selected network still shows RSSI in dBm. The Wi-Fi picker shows the estimated signal percentage and RSSI together at the right of each SSID. The Home status chip shows the phone's current ringer profile. The schedule uses fixed left/right columns in every app direction: Adhan on the left and Iqama on the right, with Iqama's Adhan + N minute offset beneath it. The app applies system-bar insets and scroll padding so content clears the status/navigation bars and the last rows remain reachable.
 
-Swipe down on a page refreshes its visible data; Home and Setup refresh Wi-Fi and location presence. Swipe right advances to the next tab. The Home refresh checks location against the saved geofence radius and updates its presence state immediately. The Home screen presents the Iqama countdown inside a circular remaining-time gauge with a deep emerald, mint and gold palette, a subtle drawn zellij/constellation background, and higher contrast status cards. The gauge shrinks toward Iqama using the current interval between scheduled prayer Iqamas.
+Swipe down on a page refreshes its visible data; Home and Setup refresh Wi-Fi and location presence. Swipe right advances to the next tab. The Home refresh checks location against the saved geofence radius and updates its presence state immediately. The Home screen presents the Iqama countdown inside a circular remaining-time gauge with a deep emerald, mint and gold palette, a subtle drawn zellij/constellation background, and higher contrast status cards. The gauge shrinks toward Iqama using the current interval between scheduled prayer Iqamas. The supplied logo image is used in the header and launcher icon. Geofence test overrides are ephemeral and reset when the app leaves the foreground; they never write to the actual saved geofence presence.
 
 ### Background behavior
 

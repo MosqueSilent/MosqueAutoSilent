@@ -5,6 +5,7 @@ import android.content.Context;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -44,6 +45,14 @@ public final class PrayerSchedule {
     }
 
     public static List<Event> forDate(Context context, LocalDate date) {
+        return forMosque(context, date, "tarfaya");
+    }
+
+    public static List<Event> forMosque(Context context, LocalDate date, String mosqueId) {
+        String imported = context.getSharedPreferences(GeofenceReceiver.PREFS, Context.MODE_PRIVATE)
+                .getString("schedule_csv_" + mosqueId, null);
+        if (imported != null && !imported.trim().isEmpty()) return fromCsv(imported, date);
+        if (!"tarfaya".equals(mosqueId)) return new ArrayList<>();
         List<Event> events = new ArrayList<>();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(
                 context.getAssets().open("tarfaya_prayer_times_2026.csv"), StandardCharsets.UTF_8))) {
@@ -68,15 +77,50 @@ public final class PrayerSchedule {
         return events;
     }
 
+    private static List<Event> fromCsv(String csv, LocalDate date) {
+        List<Event> events = new ArrayList<>();
+        try (BufferedReader reader = new BufferedReader(new StringReader(csv))) {
+            String headerLine = reader.readLine();
+            if (headerLine == null) return events;
+            String[] header = headerLine.replace("\uFEFF", "").toLowerCase(Locale.ROOT).split(",", -1);
+            for (int i = 0; i < header.length; i++) header[i] = header[i].trim();
+            int dateColumn = columnIndex(header, "date");
+            if (dateColumn < 0) dateColumn = 0;
+            String line;
+            while ((line = reader.readLine()) != null) {
+                String[] row = line.trim().split(",", -1);
+                if (row.length <= dateColumn || !row[dateColumn].trim().equals(date.toString())) continue;
+                for (int i = 0; i < CSV_COLUMNS.length; i++) {
+                    int column = columnIndex(header, CSV_COLUMNS[i]);
+                    if (column < 0 || column >= row.length || row[column].trim().isEmpty()) continue;
+                    String time = row[column].trim();
+                    LocalTime adhan = LocalTime.parse(time);
+                    long at = ZonedDateTime.of(date, adhan, MOSQUE_ZONE).toInstant().toEpochMilli();
+                    events.add(new Event(COLUMNS[i], time, at, IQAMA_OFFSETS_MINUTES[i]));
+                }
+                break;
+            }
+        } catch (IOException | RuntimeException ignored) { }
+        return events;
+    }
+
     public static List<Event> nextTwoDays(Context context, LocalDate today) {
-        List<Event> events = new ArrayList<>(forDate(context, today));
-        events.addAll(forDate(context, today.plusDays(1)));
+        return nextTwoDays(context, today, "tarfaya");
+    }
+
+    public static List<Event> nextTwoDays(Context context, LocalDate today, String mosqueId) {
+        List<Event> events = new ArrayList<>(forMosque(context, today, mosqueId));
+        events.addAll(forMosque(context, today.plusDays(1), mosqueId));
         return events;
     }
 
     public static Event currentOrNext(Context context, long now, int durationMinutes) {
+        return currentOrNext(context, now, durationMinutes, "tarfaya");
+    }
+
+    public static Event currentOrNext(Context context, long now, int durationMinutes, String mosqueId) {
         LocalDate today = LocalDate.now(MOSQUE_ZONE);
-        for (Event event : nextTwoDays(context, today)) {
+        for (Event event : nextTwoDays(context, today, mosqueId)) {
             if (now >= event.silenceStartsAt() && now < event.restoresAt(durationMinutes)) return event;
             if (now < event.silenceStartsAt()) return event;
         }
@@ -85,6 +129,11 @@ public final class PrayerSchedule {
 
     private static int columnIndex(String header, String name) {
         String[] columns = header.toLowerCase(Locale.ROOT).split(",", -1);
+        for (int i = 0; i < columns.length; i++) columns[i] = columns[i].trim();
+        return columnIndex(columns, name);
+    }
+
+    private static int columnIndex(String[] columns, String name) {
         for (int i = 0; i < columns.length; i++) if (columns[i].equals(name)) return i;
         return -1;
     }

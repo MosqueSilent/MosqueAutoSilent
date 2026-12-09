@@ -14,6 +14,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.location.LocationManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -37,6 +38,9 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.webkit.JavascriptInterface;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -79,10 +83,14 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.function.Consumer;
 
 /** Mosque Auto-Silent's refreshed native interface and local session controller. */
@@ -116,6 +124,7 @@ class MainActivityV3 extends AppCompatActivity {
     private TextView homeNextPrayer;
     private IqamaCountdownView homeCountdownRing;
     private TextView homeProfile;
+    private TextView homeTopProfile;
     private TextView sessionStatus;
     private TextView attendeeStatus;
     private TextView connectedCount;
@@ -172,9 +181,48 @@ class MainActivityV3 extends AppCompatActivity {
     private MosqueProfile selectedMosque;
 
     private String selectedSsid = "";
+    private final List<String> selectedSsids = new ArrayList<>();
+    private WebView geofenceMap;
+    private TextView mapCenterLabel;
+    private TextView geofenceRadiusLabel;
+    private SeekBar geofenceRadiusSeek;
+    private double mapCenterLatitude;
+    private double mapCenterLongitude;
+    private ActivityResultLauncher<Intent> scheduleImportRequest;
+    private TextView adhkarArabic;
+    private TextView adhkarTransliteration;
+    private TextView adhkarTranslation;
+    private TextView adhkarSource;
+    private TextView adhkarCounter;
+    private TextView adhkarPosition;
+    private Button adhkarNext;
+    private int adhkarIndex;
+    private int[] adhkarCounts = {0, 0, 0};
+    private static final String[] ADHKAR_TITLES = {"When leaving the home", "When leaving the home", "Invocation for going to the mosque"};
+    private static final String[] ADHKAR_ARABIC = {
+        "بِسْمِ اللهِ، تَوَكَّلْتُ عَلَى اللهِ، وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللهِ.",
+        "اللَّهُمَّ إِنِّي أَعُوذُ بِكَ أَنْ أَضِلَّ، أَوْ أُضَلَّ، أَوْ أَزِلَّ، أَوْ أُزَلَّ، أَوْ أَظْلِمَ، أَوْ أُظْلَمَ، أَوْ أَجْهَلَ، أَوْ يُجْهَلَ عَلَيَّ.",
+        "اللَّهُمَّ اجْعَلْ فِي قَلْبِي نُورًا، وَفِي لِسَانِي نُورًا، وَفِي سَمْعِي نُورًا، وَفِي بَصَرِي نُورًا، وَمِنْ فَوْقِي نُورًا، وَمِنْ تَحْتِي نُورًا، وَعَنْ يَمِينِي نُورًا، وَعَنْ شِمَالِي نُورًا، وَمِنْ أَمَامِي نُورًا، وَمِنْ خَلْفِي نُورًا، وَاجْعَلْ فِي نَفْسِي نُورًا، وَأَعْظِمْ لِي نُورًا، وَعَظِّمْ لِي نُورًا، وَاجْعَلْ لِي نُورًا، وَاجْعَلْنِي نُورًا، اللَّهُمَّ أَعْطِنِي نُورًا، وَاجْعَلْ فِي عَصَبِي نُورًا، وَفِي لَحْمِي نُورًا، وَفِي دَمِي نُورًا، وَفِي شَعْرِي نُورًا، وَفِي بَشَرِي نُورًا. اللَّهُمَّ اجْعَلْ لِي نُورًا فِي قَبْرِي، وَنُورًا فِي عِظَامِي، وَزِدْنِي نُورًا، وَزِدْنِي نُورًا، وَزِدْنِي نُورًا، وَهَبْ لِي نُورًا عَلَى نُورٍ."
+    };
+    private static final String[] ADHKAR_TRANSLITERATION = {
+        "Bismil-lah, tawakkaltu AAlal-lah, wala hawla wala quwwata illa billah.",
+        "Allahumma innee aAAoothu bika an adilla aw odal, aw azilla aw ozal, aw athlima aw othlam, aw ajhala aw yujhala AAlay.",
+        "Allahumma ijAAal fee qalbee nooran, wa fee lisaanee nooran, wa fee samAAee nooran, wa fee basaree nooran, wa min fawqee nooran, wa min tahtee nooran, wa AAan yameenee nooran, wa AAan shimaalee nooran, wa min amaamee nooran, wa min khalfee nooran, wajAAal fee nafsee nooran, wa aAAzim lee nooran, wa AAaDDim lee nooran, wajAAal lee nooran, wajAAalnee nooran. Allahumma aAAtinee nooran, wajAAal fee AAasabi nooran, wa fee lahmee nooran, wa fee damee nooran, wa fee shaAAree nooran, wa fee basharee nooran. Allahumma ijAAal lee nooran fee qabree wa nooran fee AAithamee, wa zidnee nooran, wa zidnee nooran, wa zidnee nooran, wa hab lee nooran AAala noor."
+    };
+    private static final String[] ADHKAR_TRANSLATIONS = {
+        "In the name of Allah, I place my trust in Allah, and there is no might nor power except with Allah.",
+        "O Allah, I take refuge with You lest I should stray or be led astray, or slip or be tripped, or oppress or be oppressed, or behave foolishly or be treated foolishly.",
+        "O Allah, place light in my heart, on my tongue, in my hearing and sight; above and below me, to my right and left, before and behind me. Place light in my soul. Magnify and increase my light. Grant me light in my nerves, flesh, blood, hair and skin. Place light in my grave and bones, increase me in light, and grant me light upon light."
+    };
+    private static final String[] ADHKAR_REFERENCES = {
+        "أبو داود 4/325؛ الترمذي 5/490؛ وانظر صحيح الترمذي 3/151.",
+        "",
+        "جميع هذه الخصال في البخاري 11/116 برقم 6316 ومسلم 1/526، 529، 530 برقم 763؛ الترمذي 5/483 برقم 3419؛ الأدب المفرد 695 ص258 وصحح إسناده الألباني في صحيح الأدب المفرد 536. ذكره ابن حجر في فتح الباري 11/118 وعزاه إلى ابن أبي عاصم في كتاب الدعاء."
+    };
+    private static final int[] ADHKAR_TARGETS = {1, 1, 1};
     private boolean active;
     private boolean manualWifiOverride;
-    private boolean demoInside;
+    private boolean manualGeoOverride;
     private int durationMinutes = PrayerWindow.DEFAULT_DURATION_MINUTES;
     private int geofenceRadiusMetres = 100;
     private long lastFreshScan;
@@ -198,6 +246,11 @@ class MainActivityV3 extends AppCompatActivity {
         super.onCreate(savedInstanceState);
 
         store = preferences;
+        if (!store.getBoolean("geo_simulation_ephemeral_v2", false)) {
+            store.edit().putBoolean(GeofenceReceiver.KEY_INSIDE, false)
+                .putBoolean("geo_simulation_ephemeral_v2", true)
+                .putBoolean("reconcile_geofence_presence", true).apply();
+        }
         appLanguageCode = store.getString("app_language", store.getBoolean("arabic_language", false) ? "ar" : "en");
         if (!isKnownLanguage(appLanguageCode)) appLanguageCode = "en";
         if (!isBuiltInLanguage(appLanguageCode)) loadTranslationCache();
@@ -208,13 +261,16 @@ class MainActivityV3 extends AppCompatActivity {
         wifiScanner = new WifiScanner(this);
         geofenceManager = new GeofenceManager(this);
         audioController = new AudioProfileController(this);
-        selectedSsid = WifiProfileStore.load(store, selectedMosque.id);
+        selectedSsids.clear();
+        selectedSsids.addAll(WifiProfileStore.loadAll(store, selectedMosque.id));
+        selectedSsid = String.join(", ", selectedSsids);
         ruleWifiEnabled = store.getBoolean("rule_wifi_enabled", true);
         ruleGeoEnabled = store.getBoolean("rule_geofence_enabled", true);
         ruleTimeEnabled = store.getBoolean("rule_prayer_time_enabled", true);
-        demoInside = store.getBoolean(GeofenceReceiver.KEY_INSIDE, false);
         durationMinutes = clamp(store.getInt("duration_minutes", PrayerWindow.DEFAULT_DURATION_MINUTES), 1, 30);
         geofenceRadiusMetres = clamp(store.getInt("geofence_radius", 100), 50, 400);
+        geofenceRadiusMetres = clamp(store.getInt("geofence_radius_" + selectedMosque.id, geofenceRadiusMetres), 50, 400);
+        for (int i = 0; i < adhkarCounts.length; i++) adhkarCounts[i] = clamp(store.getInt("adhkar_count_" + i, 0), 0, ADHKAR_TARGETS[i]);
         testIqamaAt = store.getLong("test_iqama_at", 0L);
         activeIqamaAt = store.getLong("active_iqama_at", 0L);
         activeRestoreAt = store.getLong("active_restore_at", 0L);
@@ -234,6 +290,15 @@ class MainActivityV3 extends AppCompatActivity {
             pendingNearbyMosqueSearch = null;
             if (pending != null && hasWifiPermissions()) pending.run();
         });
+        scheduleImportRequest = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+            if (result.getResultCode() == RESULT_OK && result.getData() != null && result.getData().getData() != null)
+                importMosqueSchedule(result.getData().getData());
+        });
+        boolean fenceBelongsToSelectedMosque = selectedMosque.id.equals(store.getString("geofence_mosque_id", "tarfaya"));
+        mapCenterLatitude = fenceBelongsToSelectedMosque && store.contains("geofence_lat_e6")
+            ? store.getLong("geofence_lat_e6", 0L) / 1_000_000d : selectedMosque.latitude;
+        mapCenterLongitude = fenceBelongsToSelectedMosque && store.contains("geofence_lon_e6")
+            ? store.getLong("geofence_lon_e6", 0L) / 1_000_000d : selectedMosque.longitude;
 
         buildUi();
         if (!isBuiltInLanguage(appLanguageCode)) prepareTranslationModel();
@@ -252,7 +317,7 @@ class MainActivityV3 extends AppCompatActivity {
 
         LinearLayout header = row();
         ImageView logo = new ImageView(this);
-        logo.setImageResource(org.mosqueautosilent.app.R.drawable.ic_brand_mosque);
+        logo.setImageResource(org.mosqueautosilent.app.R.drawable.brand_logo);
         LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(48), dp(48));
         logoParams.setMarginEnd(dp(12));
         header.addView(logo, logoParams);
@@ -261,7 +326,7 @@ class MainActivityV3 extends AppCompatActivity {
         mosqueHeader = textRaw(selectedMosque.name + (selectedMosque.id.equals("tarfaya") ? " · Meknes" : ""), 12, colors.muted, false);
         brand.addView(mosqueHeader);
         header.addView(brand, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView version = text("0.8.1", 11, colors.green, true);
+        TextView version = text("0.9.0", 11, colors.green, true);
         version.setGravity(Gravity.CENTER);
         version.setBackground(roundRect(colors.goodSoft, dp(14), colors.goodSoft));
         header.addView(version, new LinearLayout.LayoutParams(dp(52), dp(30)));
@@ -271,12 +336,12 @@ class MainActivityV3 extends AppCompatActivity {
         LinearLayout navigation = row();
         navigation.setPadding(dp(4), dp(4), dp(4), dp(4));
         navigation.setBackground(roundRect(colors.surface, dp(18), colors.border));
-        String[] labels = {"Home", "Setup", "Schedule", "Imam", "More"};
+        String[] labels = {"Home", "Setup", "Schedule", "Imam", "Adhkar"};
         TextView[] tabs = new TextView[labels.length];
         navigationTabs = tabs;
         for (int i = 0; i < labels.length; i++) {
             final int page = i;
-            TextView tab = text(labels[i], 11, i == selectedPage ? colors.onPrimary : colors.muted, true);
+            TextView tab = text(L(labels[i]), 11, i == selectedPage ? colors.onPrimary : colors.muted, true);
             tab.setGravity(Gravity.CENTER);
             tab.setBackground(roundRect(i == selectedPage ? colors.primaryAction : colors.surface, dp(14),
                 i == selectedPage ? colors.primaryAction : colors.surface));
@@ -353,10 +418,15 @@ class MainActivityV3 extends AppCompatActivity {
     }
 
     private void buildHomePage(LinearLayout page) {
-        TextView section = text("◷  PRAYER STATUS", 11, colors.muted, true);
+        homeTopProfile = text("Phone profile · " + AudioProfileController.modeName(audioController.currentMode()), 11, colors.muted, true);
+        TextView section = homeTopProfile;
+        section.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         section.setPadding(dp(12), dp(8), dp(12), dp(8));
         section.setBackground(roundRect(colors.surface, dp(14), colors.border));
-        page.addView(section, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        FrameLayout profileRow = new FrameLayout(this);
+        profileRow.addView(section, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END));
+        page.addView(profileRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         addSpace(page, 4);
 
         FrameLayout counter = new FrameLayout(this);
@@ -402,10 +472,6 @@ class MainActivityV3 extends AppCompatActivity {
         homeModeStatus = statusPill("Waiting for conditions", colors.waiting, colors.waitingSoft);
         page.addView(homeModeStatus);
         addSpace(page, 8);
-        homeProfile = text("Phone profile: " + AudioProfileController.modeName(audioController.currentMode()), 13, colors.muted, true);
-        homeProfile.setPadding(dp(14), dp(12), dp(14), dp(12));
-        homeProfile.setBackground(roundRect(colors.surface, dp(16), colors.border));
-        page.addView(homeProfile);
         addSpace(page, 10);
         page.addView(text("STATUS KEY", 10, colors.muted, true));
         addLegend(page);
@@ -457,8 +523,8 @@ class MainActivityV3 extends AppCompatActivity {
 
         addSection(page, "WI-FI PRESENCE");
         LinearLayout wifiCard = card();
-        wifiCard.addView(text("Selected mosque network", 14, colors.text, true));
-        ssidSelector = selector("Refresh networks to choose an SSID");
+        wifiCard.addView(text("Mosque Wi-Fi networks", 14, colors.text, true));
+        ssidSelector = selector(selectedSsids.isEmpty() ? "Choose one or more networks" : String.join(", ", selectedSsids));
         ssidSelector.setOnClickListener(v -> showWifiPicker());
         wifiCard.addView(ssidSelector, matchWrap());
         wifiScanInfo = text("No scan yet", 12, colors.muted, false);
@@ -472,17 +538,27 @@ class MainActivityV3 extends AppCompatActivity {
         LinearLayout locationCard = card();
         locationInfo = text("Location has not been refreshed", 12, colors.muted, false);
         locationCard.addView(locationInfo);
-        TextView radiusLabel = text("Geofence radius · " + geofenceRadiusMetres + " m", 13, colors.text, true);
-        locationCard.addView(radiusLabel);
-        SeekBar radius = new SeekBar(this);
-        radius.setMax(350);
-        radius.setProgress(geofenceRadiusMetres - 50);
-        locationCard.addView(radius);
-        radius.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+        mapCenterLabel = text("Map center · " + String.format(Locale.getDefault(), "%.5f, %.5f", mapCenterLatitude, mapCenterLongitude), 11, colors.muted, false);
+        locationCard.addView(mapCenterLabel);
+        locationCard.addView(text("Map tiles load online from OpenStreetMap; the displayed map area is included in tile requests.", 11, colors.muted, false));
+        geofenceMap = createGeofenceMap();
+        LinearLayout.LayoutParams mapParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(220));
+        mapParams.topMargin = dp(8);
+        mapParams.bottomMargin = dp(8);
+        locationCard.addView(geofenceMap, mapParams);
+        geofenceRadiusLabel = text("Geofence radius · " + geofenceRadiusMetres + " m", 13, colors.text, true);
+        locationCard.addView(geofenceRadiusLabel);
+        geofenceRadiusSeek = new SeekBar(this);
+        geofenceRadiusSeek.setMax(350);
+        geofenceRadiusSeek.setProgress(geofenceRadiusMetres - 50);
+        locationCard.addView(geofenceRadiusSeek);
+        geofenceRadiusSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 geofenceRadiusMetres = progress + 50;
-                radiusLabel.setText(L("Geofence radius · " + geofenceRadiusMetres + " m"));
-                store.edit().putInt("geofence_radius", geofenceRadiusMetres).apply();
+                geofenceRadiusLabel.setText(L("Geofence radius · " + geofenceRadiusMetres + " m"));
+                store.edit().putInt("geofence_radius", geofenceRadiusMetres)
+                    .putInt("geofence_radius_" + selectedMosque.id, geofenceRadiusMetres).apply();
+                updateGeofenceMapCircle();
             }
             @Override public void onStartTrackingTouch(SeekBar bar) {}
             @Override public void onStopTrackingTouch(SeekBar bar) {}
@@ -493,10 +569,22 @@ class MainActivityV3 extends AppCompatActivity {
         Button currentCenter = button("Use current location as test-zone center", false);
         locationCard.addView(currentCenter, matchWrap());
         currentCenter.setOnClickListener(v -> ensureLocationForGeofence());
-        Button selectedMosqueZone = button("Set geofence for selected mosque", false);
+        Button selectedMosqueZone = button("Set map center as mosque geofence", false);
         locationCard.addView(selectedMosqueZone, matchWrap());
         selectedMosqueZone.setOnClickListener(v -> ensureSelectedMosqueGeofence());
         page.addView(locationCard);
+
+        addSection(page, "MOSQUE PRAYER CALENDAR");
+        LinearLayout scheduleCard = card();
+        scheduleCard.addView(text("Import a CSV with date,fajr,dhuhr,asr,maghrib,isha columns. Times use 24-hour HH:mm format.", 12, colors.muted, false));
+        Button importSchedule = button("Choose mosque schedule CSV", false);
+        scheduleCard.addView(importSchedule, matchWrap());
+        importSchedule.setOnClickListener(v -> {
+            Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("text/*")
+                .addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            scheduleImportRequest.launch(picker);
+        });
+        page.addView(scheduleCard);
 
         addSection(page, "RESTORE DURATION");
         LinearLayout timing = card();
@@ -543,6 +631,7 @@ class MainActivityV3 extends AppCompatActivity {
         alarmCard.addView(text("Only prayer boundaries and restores are scheduled; the app does not run a polling service. Android or Samsung battery controls can still delay background events.",
             12, colors.muted, false));
         page.addView(alarmCard);
+        buildPreferencesAndAccess(page);
     }
 
     private void buildSchedulePage(LinearLayout page) {
@@ -608,8 +697,7 @@ class MainActivityV3 extends AppCompatActivity {
         page.addView(attendees);
     }
 
-    private void buildMorePage(LinearLayout page) {
-        addPageTitle(page, "More", "Appearance, permissions and test controls.");
+    private void buildPreferencesAndAccess(LinearLayout page) {
         addSection(page, "LANGUAGE");
         LinearLayout language = card();
         language.addView(text("App language", 14, colors.text, true));
@@ -665,14 +753,13 @@ class MainActivityV3 extends AppCompatActivity {
         demoGeoSwitch = new SwitchCompat(this);
         demoGeoSwitch.setText(L("Simulate inside geofence"));
         demoGeoSwitch.setTextColor(colors.text);
-        demoGeoSwitch.setChecked(demoInside);
+        demoGeoSwitch.setChecked(false);
         demoGeoSwitch.setOnCheckedChangeListener((button, checked) -> {
-            demoInside = checked;
-            store.edit().putBoolean(GeofenceReceiver.KEY_INSIDE, checked).apply();
+            manualGeoOverride = checked;
             evaluateState();
         });
         overrides.addView(demoGeoSwitch);
-        overrides.addView(text("Overrides are for local testing and do not represent mosque-wide attendance.", 12, colors.muted, false));
+        overrides.addView(text("Test-only overrides reset when the app process stops. They do not represent mosque-wide attendance or count as real background presence.", 12, colors.muted, false));
         page.addView(overrides);
 
         addSection(page, "DEVICE ACCESS");
@@ -685,6 +772,110 @@ class MainActivityV3 extends AppCompatActivity {
         permissions.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
             android.net.Uri.parse("package:" + getPackageName()))));
         page.addView(access);
+    }
+
+    private void buildMorePage(LinearLayout page) {
+        addPageTitle(page, "Adhkar", "Read, count and share these supplications.");
+        addSection(page, "DAILY SUPPLICATIONS");
+        LinearLayout titleCard = card();
+        TextView title = text("", 19, colors.text, true);
+        title.setGravity(Gravity.CENTER);
+        titleCard.addView(title);
+        page.addView(titleCard);
+
+        LinearLayout prayerCard = card();
+        prayerCard.setPadding(dp(20), dp(22), dp(20), dp(22));
+        prayerCard.setBackground(roundRect(colors.hero, dp(24), colors.border));
+        adhkarArabic = text("", 27, colors.heroMuted, true);
+        adhkarArabic.setGravity(Gravity.CENTER);
+        adhkarArabic.setTextDirection(View.TEXT_DIRECTION_RTL);
+        adhkarArabic.setLineSpacing(dp(8), 1f);
+        prayerCard.addView(adhkarArabic);
+        addSpace(prayerCard, 18);
+        adhkarTransliteration = text("", 15, colors.muted, false);
+        adhkarTransliteration.setGravity(Gravity.CENTER);
+        prayerCard.addView(adhkarTransliteration);
+        addSpace(prayerCard, 16);
+        View divider = new View(this);
+        divider.setBackgroundColor(colors.border);
+        prayerCard.addView(divider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        addSpace(prayerCard, 16);
+        adhkarTranslation = text("", 16, colors.text, false);
+        adhkarTranslation.setGravity(Gravity.CENTER);
+        prayerCard.addView(adhkarTranslation);
+        adhkarSource = text("", 11, colors.muted, false);
+        adhkarSource.setGravity(Gravity.CENTER);
+        prayerCard.addView(adhkarSource);
+        addSpace(prayerCard, 16);
+        Button share = button("Share this dhikr", false);
+        prayerCard.addView(share, matchWrap());
+        share.setOnClickListener(v -> shareCurrentDhikr());
+        page.addView(prayerCard);
+
+        LinearLayout counterCard = column();
+        counterCard.setGravity(Gravity.CENTER);
+        counterCard.setPadding(0, dp(14), 0, dp(8));
+        int gold = Color.rgb(214, 184, 103);
+        adhkarCounter = text("0 / 1", 24, gold, true);
+        adhkarCounter.setGravity(Gravity.CENTER);
+        adhkarCounter.setPadding(dp(24), dp(20), dp(24), dp(20));
+        adhkarCounter.setBackground(roundRect(colors.hero, dp(60), gold));
+        counterCard.addView(adhkarCounter, new LinearLayout.LayoutParams(dp(112), dp(112)));
+        adhkarPosition = text("1 / 3", 13, colors.muted, true);
+        adhkarPosition.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams positionParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        positionParams.topMargin = dp(9);
+        counterCard.addView(adhkarPosition, positionParams);
+        page.addView(counterCard);
+
+        Button count = button("Mark as read", true);
+        page.addView(count, matchWrap());
+        count.setOnClickListener(v -> incrementDhikr());
+        LinearLayout controls = row();
+        Button previous = button("‹", false);
+        adhkarNext = button("›", false);
+        controls.addView(previous, new LinearLayout.LayoutParams(0, dp(50), 1f));
+        View controlGap = new View(this);
+        controls.addView(controlGap, new LinearLayout.LayoutParams(dp(12), 1));
+        controls.addView(adhkarNext, new LinearLayout.LayoutParams(0, dp(50), 1f));
+        page.addView(controls);
+        previous.setOnClickListener(v -> showDhikr(Math.max(0, adhkarIndex - 1)));
+        adhkarNext.setOnClickListener(v -> showDhikr(Math.min(ADHKAR_ARABIC.length - 1, adhkarIndex + 1)));
+        adhkarTitleView = title;
+        showDhikr(adhkarIndex);
+    }
+
+    private TextView adhkarTitleView;
+
+    private void showDhikr(int index) {
+        adhkarIndex = Math.max(0, Math.min(ADHKAR_ARABIC.length - 1, index));
+        if (adhkarTitleView == null) return;
+        adhkarTitleView.setText(L(ADHKAR_TITLES[adhkarIndex]));
+        adhkarArabic.setText(ADHKAR_ARABIC[adhkarIndex]);
+        adhkarTransliteration.setText(ADHKAR_TRANSLITERATION[adhkarIndex]);
+        adhkarTranslation.setText(L(ADHKAR_TRANSLATIONS[adhkarIndex]));
+        adhkarSource.setText(ADHKAR_REFERENCES[adhkarIndex]);
+        adhkarSource.setVisibility(ADHKAR_REFERENCES[adhkarIndex].isEmpty() ? View.GONE : View.VISIBLE);
+        adhkarCounter.setText(adhkarCounts[adhkarIndex] + " / " + ADHKAR_TARGETS[adhkarIndex]);
+        adhkarPosition.setText((adhkarIndex + 1) + " / " + ADHKAR_ARABIC.length);
+        adhkarNext.setEnabled(adhkarIndex < ADHKAR_ARABIC.length - 1);
+        adhkarNext.setAlpha(adhkarIndex < ADHKAR_ARABIC.length - 1 ? 1f : 0.45f);
+    }
+
+    private void incrementDhikr() {
+        if (adhkarCounts[adhkarIndex] >= ADHKAR_TARGETS[adhkarIndex]) return;
+        adhkarCounts[adhkarIndex]++;
+        store.edit().putInt("adhkar_count_" + adhkarIndex, adhkarCounts[adhkarIndex]).apply();
+        if (adhkarCounts[adhkarIndex] >= ADHKAR_TARGETS[adhkarIndex] && adhkarIndex < ADHKAR_ARABIC.length - 1) showDhikr(adhkarIndex + 1);
+        else showDhikr(adhkarIndex);
+    }
+
+    private void shareCurrentDhikr() {
+        String content = ADHKAR_TITLES[adhkarIndex] + "\n\n" + ADHKAR_ARABIC[adhkarIndex] + "\n\n" +
+            ADHKAR_TRANSLITERATION[adhkarIndex] + "\n\n" + ADHKAR_TRANSLATIONS[adhkarIndex] +
+            (ADHKAR_REFERENCES[adhkarIndex].isEmpty() ? "" : "\n\n" + ADHKAR_REFERENCES[adhkarIndex]);
+        Intent share = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, content);
+        startActivity(Intent.createChooser(share, L("Share this dhikr")));
     }
 
     private void loadMosqueProfiles() {
@@ -722,18 +913,25 @@ class MainActivityV3 extends AppCompatActivity {
     private void selectMosque(MosqueProfile profile) {
         if (selectedMosque != null && !selectedMosque.id.equals(profile.id)) {
             if (active) restoreSound("Mosque selection changed");
-            demoInside = false;
             store.edit().putBoolean(GeofenceReceiver.KEY_INSIDE, false).apply();
             if (demoGeoSwitch != null) demoGeoSwitch.setChecked(false);
         }
         selectedMosque = profile;
-        selectedSsid = WifiProfileStore.load(store, profile.id);
+        geofenceRadiusMetres = clamp(store.getInt("geofence_radius_" + profile.id,
+            store.getInt("geofence_radius", 100)), 50, 400);
+        if (geofenceRadiusLabel != null) geofenceRadiusLabel.setText(L("Geofence radius · " + geofenceRadiusMetres + " m"));
+        if (geofenceRadiusSeek != null) geofenceRadiusSeek.setProgress(geofenceRadiusMetres - 50);
+        selectedSsids.clear();
+        selectedSsids.addAll(WifiProfileStore.loadAll(store, profile.id));
+        selectedSsid = String.join(", ", selectedSsids);
         store.edit().putString("selected_mosque_id", profile.id).apply();
-        if (ssidSelector != null) ssidSelector.setText(L(selectedSsid.isEmpty() ?
-            "Refresh networks to choose an SSID" : selectedSsid) + "     \u2304");
+        refreshWifiSelectionLabel();
         if (mosqueHeader != null) mosqueHeader.setText(profile.name + (profile.id.equals("tarfaya") ? " · Meknes" : ""));
-        if (locationInfo != null) locationInfo.setText(L(profile.hasPrayerCalendar
+        if (locationInfo != null) locationInfo.setText(L(hasPrayerCalendar(profile)
             ? "Selected mosque location: Tarfaya, Meknes." : "Selected mosque saved. Its prayer calendar is not configured yet."));
+        mapCenterLatitude = profile.latitude;
+        mapCenterLongitude = profile.longitude;
+        updateGeofenceMapCenter();
         refreshScheduleRows();
         schedulePrayerAlarms();
         BackgroundPrayerScheduler.scheduleNext(this);
@@ -744,6 +942,14 @@ class MainActivityV3 extends AppCompatActivity {
         LinearLayout content = column();
         applyAppDirection(content);
         content.setPadding(dp(18), dp(8), dp(18), dp(4));
+        EditText mosqueName = new EditText(this);
+        mosqueName.setSingleLine(true);
+        mosqueName.setTextSize(15);
+        mosqueName.setHint(L("Mosque name"));
+        mosqueName.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        mosqueName.setPadding(dp(14), dp(8), dp(14), dp(8));
+        mosqueName.setBackground(roundRect(colors.background, dp(14), colors.border));
+        content.addView(mosqueName);
         EditText search = new EditText(this);
         search.setSingleLine(true);
         search.setTextSize(15);
@@ -795,13 +1001,16 @@ class MainActivityV3 extends AppCompatActivity {
         find.setOnClickListener(v -> searchAction.accept(false));
         nearby.setOnClickListener(v -> searchAction.accept(true));
         dialog.setOnShowListener(unused -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String mosqueName = search.getText().toString().trim();
-            if (chosenName[0] == null || !mosqueName.equals(chosenName[0]) ||
-                !Double.isFinite(chosenCoordinates[0]) || !Double.isFinite(chosenCoordinates[1])) {
+            String customName = mosqueName.getText().toString().trim();
+            if (customName.isEmpty()) {
+                Toast.makeText(this, L("Enter a mosque name."), Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (chosenName[0] == null || !Double.isFinite(chosenCoordinates[0]) || !Double.isFinite(chosenCoordinates[1])) {
                 Toast.makeText(this, L("Search and choose the correct mosque location first."), Toast.LENGTH_LONG).show();
                 return;
             }
-            MosqueProfile profile = new MosqueProfile("custom_" + System.currentTimeMillis(), mosqueName,
+            MosqueProfile profile = new MosqueProfile("custom_" + System.currentTimeMillis(), customName,
                 chosenCoordinates[0], chosenCoordinates[1], false);
             mosqueProfiles.add(profile);
             saveCustomMosques();
@@ -918,6 +1127,61 @@ class MainActivityV3 extends AppCompatActivity {
         return distance[0];
     }
 
+    private boolean hasPrayerCalendar(MosqueProfile profile) {
+        return profile != null && (profile.hasPrayerCalendar || store.contains("schedule_csv_" + profile.id));
+    }
+
+    private void importMosqueSchedule(Uri uri) {
+        try (InputStream input = getContentResolver().openInputStream(uri);
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            if (input == null) throw new IllegalArgumentException("Could not open the selected file.");
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                if (output.size() + read > 400_000) throw new IllegalArgumentException("Schedule CSV is too large.");
+                output.write(buffer, 0, read);
+            }
+            String csv = output.toString(StandardCharsets.UTF_8.name()).replace("\r", "");
+            String[] lines = csv.split("\n");
+            if (lines.length < 2) throw new IllegalArgumentException("The CSV has no schedule rows.");
+            String header = lines[0].replace("\uFEFF", "").toLowerCase(Locale.ROOT).replace(" ", "");
+            for (String required : new String[]{"date", "fajr", "dhuhr", "asr", "maghrib", "isha"})
+                if (!Arrays.asList(header.split(",", -1)).contains(required))
+                    throw new IllegalArgumentException("Required CSV columns: date,fajr,dhuhr,asr,maghrib,isha.");
+            String[] headers = header.split(",", -1);
+            int dateColumn = Arrays.asList(headers).indexOf("date");
+            if (dateColumn < 0) throw new IllegalArgumentException("Required CSV columns: date,fajr,dhuhr,asr,maghrib,isha.");
+            int[] timeColumns = new int[5];
+            String[] timeNames = {"fajr", "dhuhr", "asr", "maghrib", "isha"};
+            for (int column = 0; column < timeNames.length; column++) {
+                timeColumns[column] = Arrays.asList(headers).indexOf(timeNames[column]);
+                if (timeColumns[column] < 0) throw new IllegalArgumentException("Required CSV columns: date,fajr,dhuhr,asr,maghrib,isha.");
+            }
+            boolean hasData = false;
+            for (int i = 1; i < lines.length; i++) {
+                String[] columns = lines[i].trim().split(",", -1);
+                if (columns.length < headers.length || columns.length <= dateColumn || columns[dateColumn].trim().isEmpty()) continue;
+                LocalDate.parse(columns[dateColumn].trim());
+                for (int column : timeColumns) {
+                    String time = columns[column].trim();
+                    if (time.isEmpty()) throw new IllegalArgumentException("Each dated row needs all five Adhan times in HH:mm format.");
+                    java.time.LocalTime.parse(time);
+                }
+                hasData = true;
+            }
+            if (!hasData) throw new IllegalArgumentException("No dated schedule rows were found.");
+            store.edit().putString("schedule_csv_" + selectedMosque.id, csv).apply();
+            refreshScheduleRows();
+            if (locationInfo != null) locationInfo.setText(L("Prayer calendar imported for this mosque."));
+            schedulePrayerAlarms();
+            BackgroundPrayerScheduler.scheduleNext(this);
+            evaluateState();
+            Toast.makeText(this, L("Schedule imported for " + selectedMosque.name), Toast.LENGTH_LONG).show();
+        } catch (Exception error) {
+            Toast.makeText(this, L("Schedule import failed: " + (error.getMessage() == null ? "Invalid CSV" : error.getMessage())), Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void saveCustomMosques() {
         JSONArray saved = new JSONArray();
         for (MosqueProfile profile : mosqueProfiles) {
@@ -937,8 +1201,8 @@ class MainActivityV3 extends AppCompatActivity {
     private static final class MosqueProfile {
         final String id;
         final String name;
-        final double latitude;
-        final double longitude;
+        double latitude;
+        double longitude;
         final boolean hasPrayerCalendar;
 
         MosqueProfile(String id, String name, double latitude, double longitude, boolean hasPrayerCalendar) {
@@ -955,12 +1219,12 @@ class MainActivityV3 extends AppCompatActivity {
         LocalDate today = LocalDate.now(ZoneId.of("Africa/Casablanca"));
         displayedDate = today;
         scheduleRows.removeAllViews();
-        if (selectedMosque == null || !selectedMosque.hasPrayerCalendar) {
+        if (selectedMosque == null || !hasPrayerCalendar(selectedMosque)) {
             scheduleRows.addView(text("No Adhan calendar is configured for this mosque yet. Add its local prayer data before using automatic timing.",
                 13, colors.waiting, false));
             return;
         }
-        List<PrayerSchedule.Event> events = PrayerSchedule.forDate(this, today);
+        List<PrayerSchedule.Event> events = PrayerSchedule.forMosque(this, today, selectedMosque.id);
         if (events.isEmpty()) {
             scheduleRows.addView(text("Iqama times are not available for this date.", 13, colors.muted, false));
             return;
@@ -1024,14 +1288,14 @@ class MainActivityV3 extends AppCompatActivity {
             candidatePrayer = "Test Iqama";
             candidateIqamaAt = testIqamaAt;
         } else {
-            PrayerSchedule.Event event = PrayerSchedule.currentOrNext(this, now, durationMinutes);
+            PrayerSchedule.Event event = selectedMosque == null ? null : PrayerSchedule.currentOrNext(this, now, durationMinutes, selectedMosque.id);
             if (event != null) {
                 candidatePrayer = event.prayer;
                 candidateIqamaAt = event.iqamaAt;
             }
         }
         boolean wifiCondition = effectiveWifiPresent(now);
-        boolean insideCondition = demoInside || store.getBoolean(GeofenceReceiver.KEY_INSIDE, false);
+        boolean insideCondition = manualGeoOverride || store.getBoolean(GeofenceReceiver.KEY_INSIDE, false);
         boolean wifi = !ruleWifiEnabled || wifiCondition;
         boolean inside = !ruleGeoEnabled || insideCondition;
         long targetStart = candidateIqamaAt > 0 ? PrayerWindow.silenceStartsAt(candidateIqamaAt) : Long.MAX_VALUE;
@@ -1054,13 +1318,14 @@ class MainActivityV3 extends AppCompatActivity {
 
     private void updateHome(boolean wifi, boolean inside, String prayer, long targetAt, long now) {
         if (homeWifiStatus == null) return;
-        boolean wifiConfigured = !ruleWifiEnabled || manualWifiOverride || !selectedSsid.isEmpty();
+        boolean wifiConfigured = !ruleWifiEnabled || manualWifiOverride || !selectedSsids.isEmpty();
         WifiScanner.Network selectedNetwork = null;
-        for (WifiScanner.Network network : wifiNetworks) if (network.ssid.equals(selectedSsid)) selectedNetwork = network;
+        for (WifiScanner.Network network : wifiNetworks) if (selectedSsids.contains(network.ssid) &&
+                (selectedNetwork == null || network.signalPercent > selectedNetwork.signalPercent)) selectedNetwork = network;
         String strength = selectedNetwork == null ? "" : "\n" + L("RSSI") + " " + selectedNetwork.rssiDbm + " dBm";
         if (homeWifiSignalBars != null) homeWifiSignalBars.setSignal(selectedNetwork == null ? 0 : selectedNetwork.signalPercent);
         homeWifiStatus.setText(L("WI-FI") + "\n" + L(!ruleWifiEnabled ? "RULE OFF" : wifi ? "PRESENT" : wifiConfigured ? "NOT DETECTED" : "NOT SET") +
-            (selectedSsid.isEmpty() ? "" : "\n" + selectedSsid) + strength);
+            (selectedSsids.isEmpty() ? "" : "\n" + String.join(", ", selectedSsids)) + strength);
         int wifiTone = !ruleWifiEnabled ? colors.waiting : wifi ? colors.good : wifiConfigured ? colors.bad : colors.waiting;
         int wifiSoft = !ruleWifiEnabled ? colors.waitingSoft : wifi ? colors.goodSoft : wifiConfigured ? colors.badSoft : colors.waitingSoft;
         homeWifiStatus.setTextColor(wifiTone);
@@ -1094,6 +1359,11 @@ class MainActivityV3 extends AppCompatActivity {
         homeProfile.setText(L("Phone profile · " + AudioProfileController.modeName(audioController.currentMode()) +
             (active && activeRestoreAt > 0 ? "   ·   restores " + timeOf(activeRestoreAt) : "")));
         homeProfile.setTextColor(colors.muted);
+        if (homeTopProfile != null) {
+            homeTopProfile.setText(L("Phone profile · " + AudioProfileController.modeName(audioController.currentMode())));
+            homeTopProfile.setTextColor(active ? colors.good : colors.muted);
+            homeTopProfile.setBackground(roundRect(active ? colors.goodSoft : colors.surface, dp(14), active ? colors.goodSoft : colors.border));
+        }
     }
 
     private float countdownProgress(long now, long iqamaAt) {
@@ -1101,7 +1371,7 @@ class MainActivityV3 extends AppCompatActivity {
         long previousAt = 0L;
         LocalDate today = LocalDate.now(ZoneId.of("Africa/Casablanca"));
         for (int offset = -1; offset <= 1; offset++) {
-            for (PrayerSchedule.Event event : PrayerSchedule.forDate(this, today.plusDays(offset))) {
+            for (PrayerSchedule.Event event : PrayerSchedule.forMosque(this, today.plusDays(offset), selectedMosque == null ? "tarfaya" : selectedMosque.id)) {
                 if (event.iqamaAt < iqamaAt && event.iqamaAt > previousAt) previousAt = event.iqamaAt;
             }
         }
@@ -1125,9 +1395,9 @@ class MainActivityV3 extends AppCompatActivity {
 
     private boolean effectiveWifiPresent(long now) {
         if (manualWifiOverride) return true;
-        if (selectedSsid.isEmpty()) return false;
+        if (selectedSsids.isEmpty()) return false;
         if (PrayerAlarmReceiver.isSelectedWifiConnected(this, store)) return true;
-        return lastFreshScan > 0 && ssids.contains(selectedSsid) &&
+        return lastFreshScan > 0 && ssids.stream().anyMatch(selectedSsids::contains) &&
             (active || now - lastFreshScan <= 120_000L);
     }
 
@@ -1209,8 +1479,7 @@ class MainActivityV3 extends AppCompatActivity {
             ssids.clear();
             for (WifiScanner.Network network : found) ssids.add(network.ssid);
             if (fresh) lastFreshScan = System.currentTimeMillis();
-            if (ssidSelector != null) ssidSelector.setText(L(selectedSsid.isEmpty()
-                ? (ssids.isEmpty() ? "No networks found" : "Select a Wi-Fi network") : selectedSsid) + "     \u2304");
+            refreshWifiSelectionLabel();
             if (wifiScanInfo != null) wifiScanInfo.setText(L((fresh ? "Fresh scan" : "Cached / throttled scan") + " · " + found.size() + " networks · " +
                 new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date())));
             evaluateState();
@@ -1223,18 +1492,19 @@ class MainActivityV3 extends AppCompatActivity {
             Toast.makeText(this, L("Refresh networks to choose an SSID"), Toast.LENGTH_SHORT).show();
             return;
         }
+        Set<String> pendingSelection = new LinkedHashSet<>(selectedSsids);
         LinearLayout list = column();
         applyAppDirection(list);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(list);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(L("Selected mosque network"))
-            .setView(scroll).setNegativeButton(L("Cancel"), null).create();
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(L("Select mosque Wi-Fi networks"))
+            .setView(scroll).setPositiveButton(L("Save networks"), null).setNegativeButton(L("Cancel"), null).create();
         for (WifiScanner.Network network : wifiNetworks) {
             LinearLayout option = row();
             option.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             option.setGravity(Gravity.CENTER_VERTICAL);
             option.setPadding(dp(12), dp(7), dp(12), dp(7));
-            option.setBackground(rippleBackground(network.ssid.equals(selectedSsid) ? colors.goodSoft : colors.surface, dp(15), colors.border));
+            option.setBackground(rippleBackground(pendingSelection.contains(network.ssid) ? colors.goodSoft : colors.surface, dp(15), colors.border));
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(72));
             params.bottomMargin = dp(6);
             SignalBarsView bars = new SignalBarsView(this);
@@ -1245,6 +1515,7 @@ class MainActivityV3 extends AppCompatActivity {
             LinearLayout details = column();
             details.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
             details.addView(textRaw(network.ssid, 14, colors.text, true));
+            details.addView(textRaw(pendingSelection.contains(network.ssid) ? L("Selected") : L("Tap to add"), 11, colors.muted, false));
             option.addView(details, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
             LinearLayout strength = column();
             strength.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
@@ -1256,20 +1527,38 @@ class MainActivityV3 extends AppCompatActivity {
             strength.addView(percent);
             strength.addView(rssi);
             option.addView(strength, new LinearLayout.LayoutParams(dp(94), ViewGroup.LayoutParams.MATCH_PARENT));
+            Runnable refreshRow = () -> {
+                boolean chosen = pendingSelection.contains(network.ssid);
+                details.getChildAt(1).setVisibility(View.VISIBLE);
+                ((TextView) details.getChildAt(1)).setText(L(chosen ? "Selected" : "Tap to add"));
+                option.setBackground(rippleBackground(chosen ? colors.goodSoft : colors.surface, dp(15), colors.border));
+            };
             option.setOnClickListener(v -> {
-                selectedSsid = network.ssid;
-                SharedPreferences.Editor networkSave = store.edit().putString(WifiProfileStore.key(selectedMosque.id), selectedSsid);
-                if ("tarfaya".equals(selectedMosque.id)) networkSave.putString("selected_ssid", selectedSsid);
-                networkSave.apply();
-                BackgroundPrayerScheduler.scheduleNext(this);
-                if (ssidSelector != null) ssidSelector.setText(selectedSsid + "     \u2304");
-                evaluateState();
-                dialog.dismiss();
+                if (!pendingSelection.add(network.ssid)) pendingSelection.remove(network.ssid);
+                refreshRow.run();
             });
             list.addView(option, params);
         }
         dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            selectedSsids.clear();
+            selectedSsids.addAll(pendingSelection);
+            selectedSsid = String.join(", ", selectedSsids);
+            WifiProfileStore.save(store, selectedMosque.id, selectedSsids);
+            refreshWifiSelectionLabel();
+            BackgroundPrayerScheduler.scheduleNext(this);
+            evaluateState();
+            dialog.dismiss();
+        });
         styleBottomDialog(dialog, false);
+    }
+
+    private void refreshWifiSelectionLabel() {
+        if (ssidSelector == null) return;
+        String label = selectedSsids.isEmpty()
+            ? (ssids.isEmpty() ? "Refresh networks to choose an SSID" : "Choose one or more networks")
+            : String.join(", ", selectedSsids);
+        ssidSelector.setText(L(label) + "     \u2304");
     }
 
     private void ensureLocationForGeofence() {
@@ -1277,7 +1566,11 @@ class MainActivityV3 extends AppCompatActivity {
         locationInfo.setText(L("Setting geofence at current location…"));
         geofenceManager.armAtCurrentLocation(geofenceRadiusMetres, (ok, message) -> runOnUiThread(() -> {
             if (ok) {
-                store.edit().putString("geofence_mode", "current").putBoolean(GeofenceReceiver.KEY_INSIDE, true).apply();
+                store.edit().putString("geofence_mode", "current").putString("geofence_mosque_id", selectedMosque.id)
+                    .putBoolean(GeofenceReceiver.KEY_INSIDE, true).apply();
+                mapCenterLatitude = store.getLong("geofence_lat_e6", 0L) / 1_000_000d;
+                mapCenterLongitude = store.getLong("geofence_lon_e6", 0L) / 1_000_000d;
+                updateGeofenceMapCenter();
             }
             locationInfo.setText(L(message));
             evaluateState();
@@ -1292,6 +1585,8 @@ class MainActivityV3 extends AppCompatActivity {
         }
         if (locationInfo != null) locationInfo.setText(L("Refreshing current location…"));
         geofenceManager.refreshGeofencePresence((ok, message) -> runOnUiThread(() -> {
+            if (ok && store.getBoolean("reconcile_geofence_presence", false))
+                store.edit().putBoolean("reconcile_geofence_presence", false).apply();
             if (locationInfo != null) locationInfo.setText(L(message));
             evaluateState();
             if (!ok) Toast.makeText(this, L(message), Toast.LENGTH_LONG).show();
@@ -1300,12 +1595,57 @@ class MainActivityV3 extends AppCompatActivity {
 
     private void ensureSelectedMosqueGeofence() {
         if (!ensureLocationPermissions()) return;
-        geofenceManager.armAtCoordinates(selectedMosque.latitude, selectedMosque.longitude, geofenceRadiusMetres,
+        geofenceManager.armAtCoordinates(mapCenterLatitude, mapCenterLongitude, geofenceRadiusMetres,
             selectedMosque.name, (ok, message) -> runOnUiThread(() -> {
-                if (ok) store.edit().putString("geofence_mode", "mosque").putString("geofence_mosque_id", selectedMosque.id).apply();
+                if (ok) {
+                    selectedMosque.latitude = mapCenterLatitude;
+                    selectedMosque.longitude = mapCenterLongitude;
+                    saveCustomMosques();
+                    store.edit().putString("geofence_mode", "mosque").putString("geofence_mosque_id", selectedMosque.id).apply();
+                }
                 locationInfo.setText(L(message));
                 Toast.makeText(this, L(message), Toast.LENGTH_LONG).show();
             }));
+    }
+
+    private WebView createGeofenceMap() {
+        WebView map = new WebView(this);
+        map.setBackgroundColor(colors.surface);
+        map.getSettings().setJavaScriptEnabled(true);
+        map.getSettings().setDomStorageEnabled(false);
+        map.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_DEFAULT);
+        map.getSettings().setUserAgentString("MosqueAutoSilent/0.9.0 (Android WebView)");
+        map.addJavascriptInterface(new Object() {
+            @JavascriptInterface public void centerChanged(double latitude, double longitude) {
+                if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return;
+                runOnUiThread(() -> {
+                    mapCenterLatitude = latitude;
+                    mapCenterLongitude = longitude;
+                    if (mapCenterLabel != null) mapCenterLabel.setText(L("Map center · " + String.format(Locale.getDefault(), "%.5f, %.5f", latitude, longitude)));
+                });
+            }
+        }, "MosqueMap");
+        map.setWebViewClient(new WebViewClient());
+        String html = "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'>"
+            + "<link rel='stylesheet' href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'/><style>html,body,#map{height:100%;margin:0;background:#0b3028} .leaflet-control-attribution{font-size:9px!important}</style>"
+            + "<script src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'></script></head><body><div id='map'></div><script>"
+            + "const center=[" + mapCenterLatitude + "," + mapCenterLongitude + "];const map=L.map('map',{zoomControl:true}).setView(center,16);"
+            + "L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);"
+            + "const marker=L.marker(center,{draggable:false}).addTo(map);const fence=L.circle(center,{radius:" + geofenceRadiusMetres + ",color:'#60d7b0',fillColor:'#60d7b0',fillOpacity:0.18,weight:3}).addTo(map);"
+            + "map.on('click',e=>{const c=e.latlng;marker.setLatLng(c);fence.setLatLng(c);MosqueMap.centerChanged(c.lat,c.lng)});"
+            + "window.setFenceRadius=r=>fence.setRadius(r);window.setMapCenter=(lat,lon)=>{const c=[lat,lon];map.setView(c,16);marker.setLatLng(c);fence.setLatLng(c)};"
+            + "</script></body></html>";
+        map.loadDataWithBaseURL("https://mosqueautosilent.local/", html, "text/html", "UTF-8", null);
+        return map;
+    }
+
+    private void updateGeofenceMapCircle() {
+        if (geofenceMap != null) geofenceMap.evaluateJavascript("if(window.setFenceRadius)window.setFenceRadius(" + geofenceRadiusMetres + ")", null);
+    }
+
+    private void updateGeofenceMapCenter() {
+        if (geofenceMap != null) geofenceMap.evaluateJavascript("if(window.setMapCenter)window.setMapCenter(" + mapCenterLatitude + "," + mapCenterLongitude + ")", null);
+        if (mapCenterLabel != null) mapCenterLabel.setText(L("Map center · " + String.format(Locale.getDefault(), "%.5f, %.5f", mapCenterLatitude, mapCenterLongitude)));
     }
 
     private boolean ensureLocationPermissions() {
@@ -1343,8 +1683,8 @@ class MainActivityV3 extends AppCompatActivity {
     }
 
     private PrayerSchedule.Event nextFutureEvent(long now) {
-        if (selectedMosque == null || !selectedMosque.hasPrayerCalendar) return null;
-        for (PrayerSchedule.Event event : PrayerSchedule.nextTwoDays(this, LocalDate.now(ZoneId.of("Africa/Casablanca"))))
+        if (!hasPrayerCalendar(selectedMosque)) return null;
+        for (PrayerSchedule.Event event : PrayerSchedule.nextTwoDays(this, LocalDate.now(ZoneId.of("Africa/Casablanca")), selectedMosque.id))
             if (event.iqamaAt > now) return event;
         return null;
     }
@@ -1376,7 +1716,7 @@ class MainActivityV3 extends AppCompatActivity {
             schedulePrayerAlarms();
         } else {
             evaluateState();
-            if (page == PAGE_MORE && !isBuiltInLanguage(appLanguageCode)) prepareTranslationModel();
+            if (page == PAGE_SETUP && !isBuiltInLanguage(appLanguageCode)) prepareTranslationModel();
         }
     }
 
@@ -1992,6 +2332,7 @@ class MainActivityV3 extends AppCompatActivity {
         if (value.startsWith("Location permission is missing: ")) return value.replace("Location permission is missing:", "إذن الموقع غير متاح:");
         if (value.startsWith("Geofence radius · "))
             return "نصف قطر النطاق · " + value.substring("Geofence radius · ".length()).replace(" m", " م");
+        if (value.startsWith("Map center · ")) return "مركز الخريطة · " + value.substring("Map center · ".length());
         if (value.startsWith("Restore · ") && value.endsWith(" minutes after Iqama")) {
             String number = value.substring("Restore · ".length(), value.length() - " minutes after Iqama".length());
             return "استعادة الصوت بعد الإقامة بـ" + number + " دقيقة";
@@ -2022,7 +2363,30 @@ class MainActivityV3 extends AppCompatActivity {
             case "Setup": return "الإعدادات";
             case "Schedule": return "الجدول";
             case "Imam": return "الإمام";
+            case "Adhkar": return "الأذكار";
             case "More": return "المزيد";
+            case "Phone profile · Normal": return "ملف صوت الهاتف · عادي";
+            case "Phone profile · Vibrate": return "ملف صوت الهاتف · اهتزاز";
+            case "Phone profile · Silent": return "ملف صوت الهاتف · صامت";
+            case "Read, count and share these supplications.": return "اقرأ هذه الأذكار وعدّها وشاركها.";
+            case "DAILY SUPPLICATIONS": return "أذكار يومية";
+            case "When leaving the home": return "عند الخروج من المنزل";
+            case "Invocation for going to the mosque": return "دعاء الذهاب إلى المسجد";
+            case "Share this dhikr": return "مشاركة هذا الذكر";
+            case "Mark as read": return "تمت القراءة";
+            case "Choose one or more networks": return "اختر شبكة أو أكثر";
+            case "Select mosque Wi-Fi networks": return "اختر شبكات واي فاي المسجد";
+            case "Save networks": return "حفظ الشبكات";
+            case "Tap to add": return "اضغط للإضافة";
+            case "Selected": return "محدد";
+            case "Mosque Wi-Fi networks": return "شبكات واي فاي المسجد";
+            case "Set map center as mosque geofence": return "تعيين مركز الخريطة كنطاق للمسجد";
+            case "Choose mosque schedule CSV": return "اختيار ملف CSV لمواقيت المسجد";
+            case "Map tiles load online from OpenStreetMap; the displayed map area is included in tile requests.": return "تُحمّل الخريطة من OpenStreetMap عبر الإنترنت، ويُرسل نطاق الخريطة الظاهر ضمن طلبات البلاطات.";
+            case "Enter a mosque name.": return "أدخل اسم المسجد.";
+            case "Prayer calendar imported for this mosque.": return "تم استيراد تقويم الصلاة لهذا المسجد.";
+            case "Prayer calendar imported for this mosque.": return "تم استيراد تقويم الصلاة لهذا المسجد.";
+            case "Simulate inside geofence": return "محاكاة الوجود داخل النطاق";
             case "Tarfaya Mosque · Meknes": return "مسجد طرفاية · مكناس";
             case "MOSQUE": return "المسجد";
             case "Selected mosque": return "المسجد المختار";
@@ -2166,6 +2530,7 @@ class MainActivityV3 extends AppCompatActivity {
             return "Restaurer · " + minutes + " min après l’iqama";
         }
         if (value.startsWith("Geofence radius · ")) return "Rayon de géorepérage · " + value.substring("Geofence radius · ".length());
+        if (value.startsWith("Map center · ")) return "Centre de la carte · " + value.substring("Map center · ".length());
         if (value.startsWith("Current location · ")) return "Position actuelle · " + value.substring("Current location · ".length());
         if (value.startsWith("Phone profile: ")) return "Profil sonore : " + value.substring("Phone profile: ".length())
             .replace("Normal", "Normal").replace("Vibrate", "Vibreur").replace("Silent", "Silencieux");
@@ -2192,7 +2557,28 @@ class MainActivityV3 extends AppCompatActivity {
             case "Setup": return "Configuration";
             case "Schedule": return "Horaires";
             case "Imam": return "Imam";
+            case "Adhkar": return "Invocations";
             case "More": return "Plus";
+            case "Read, count and share these supplications.": return "Lisez, comptez et partagez ces invocations.";
+            case "DAILY SUPPLICATIONS": return "INVOCATIONS QUOTIDIENNES";
+            case "When leaving the home": return "En quittant la maison";
+            case "Invocation for going to the mosque": return "Invocation pour aller à la mosquée";
+            case "Share this dhikr": return "Partager cette invocation";
+            case "Mark as read": return "Marquer comme lu";
+            case "Choose one or more networks": return "Choisir un ou plusieurs réseaux";
+            case "Select mosque Wi-Fi networks": return "Choisir les réseaux Wi-Fi de la mosquée";
+            case "Save networks": return "Enregistrer les réseaux";
+            case "Tap to add": return "Toucher pour ajouter";
+            case "Selected": return "Sélectionné";
+            case "Mosque Wi-Fi networks": return "Réseaux Wi-Fi de la mosquée";
+            case "Set map center as mosque geofence": return "Définir le centre de la carte comme zone de la mosquée";
+            case "Choose mosque schedule CSV": return "Choisir le calendrier CSV de la mosquée";
+            case "Map tiles load online from OpenStreetMap; the displayed map area is included in tile requests.": return "La carte se charge en ligne depuis OpenStreetMap et la zone affichée est incluse dans les requêtes.";
+            case "Enter a mosque name.": return "Saisissez le nom de la mosquée.";
+            case "Prayer calendar imported for this mosque.": return "Calendrier de prière importé pour cette mosquée.";
+            case "Phone profile · Normal": return "Profil sonore · Normal";
+            case "Phone profile · Vibrate": return "Profil sonore · Vibreur";
+            case "Phone profile · Silent": return "Profil sonore · Silencieux";
             case "Tarfaya Mosque · Meknes": return "Mosquée de Tarfaya · Meknès";
             case "PRAYER STATUS": return "ÉTAT DE LA PRIÈRE";
             case "NEXT IQAMA": return "PROCHAINE IQAMA";
@@ -2344,6 +2730,7 @@ class MainActivityV3 extends AppCompatActivity {
         handler.removeCallbacks(ticker);
         handler.post(ticker);
         if (hasWifiPermissions()) scanWifi(false);
+        if (store.getBoolean("reconcile_geofence_presence", false) && hasWifiPermissions()) refreshLocationOnly();
         refreshScheduleRows();
         schedulePrayerAlarms();
         BackgroundPrayerScheduler.scheduleNext(this);
@@ -2351,6 +2738,11 @@ class MainActivityV3 extends AppCompatActivity {
     }
 
     @Override protected void onPause() {
+        manualWifiOverride = false;
+        manualGeoOverride = false;
+        if (demoWifiSwitch != null && demoWifiSwitch.isChecked()) demoWifiSwitch.setChecked(false);
+        if (demoGeoSwitch != null && demoGeoSwitch.isChecked()) demoGeoSwitch.setChecked(false);
+        evaluateState();
         super.onPause();
         handler.removeCallbacks(ticker);
         wifiScanner.unregister();

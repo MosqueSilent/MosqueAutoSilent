@@ -7,6 +7,7 @@ import android.content.SharedPreferences;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.text.TextUtils;
+import java.util.List;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -52,9 +53,10 @@ public final class PrayerAlarmReceiver extends BroadcastReceiver {
             if (timeRule) {
                 if (testAt > 0 && now >= PrayerWindow.silenceStartsAt(testAt) && now < PrayerWindow.restoresAt(testAt, prefs.getInt("duration_minutes", 10))) {
                     candidate = testAt;
-                } else if ("tarfaya".equals(prefs.getString("selected_mosque_id", "tarfaya"))) {
+                } else {
+                    String mosqueId = prefs.getString("selected_mosque_id", "tarfaya");
                     for (PrayerSchedule.Event event : PrayerSchedule.nextTwoDays(context,
-                            LocalDate.now(ZoneId.of("Africa/Casablanca")))) {
+                            LocalDate.now(ZoneId.of("Africa/Casablanca")), mosqueId)) {
                         if (now >= event.silenceStartsAt() && now < event.restoresAt(prefs.getInt("duration_minutes", 10))) {
                             candidate = event.iqamaAt;
                             break;
@@ -77,15 +79,15 @@ public final class PrayerAlarmReceiver extends BroadcastReceiver {
     }
 
     static boolean isSelectedWifiConnected(Context context, SharedPreferences prefs) {
-        String selected = WifiProfileStore.load(prefs, prefs.getString("selected_mosque_id", "tarfaya"));
-        if (TextUtils.isEmpty(selected)) return false;
+        List<String> selected = WifiProfileStore.loadAll(prefs, prefs.getString("selected_mosque_id", "tarfaya"));
+        if (selected.isEmpty()) return false;
         try {
             WifiManager wifi = (WifiManager) context.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
             if (wifi == null || !wifi.isWifiEnabled() || wifi.getConnectionInfo() == null) return false;
             String ssid = wifi.getConnectionInfo().getSSID();
             if (ssid == null || "<unknown ssid>".equals(ssid)) return false;
             if (ssid.length() > 1 && ssid.startsWith("\"") && ssid.endsWith("\"")) ssid = ssid.substring(1, ssid.length() - 1);
-            return selected.equals(ssid);
+            return selected.contains(ssid);
         } catch (SecurityException ignored) { return false; }
     }
 

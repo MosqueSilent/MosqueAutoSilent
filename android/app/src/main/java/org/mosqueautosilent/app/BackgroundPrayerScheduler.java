@@ -25,8 +25,10 @@ public final class BackgroundPrayerScheduler {
         AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarms == null) return;
         PendingIntent start = pending(context, ACTION_START, REQUEST_START);
+        String mosqueId = prefs.getString("selected_mosque_id", "tarfaya");
+        boolean hasCustomSchedule = prefs.contains("schedule_csv_" + mosqueId);
         if (!prefs.getBoolean("rule_prayer_time_enabled", true) ||
-                !"tarfaya".equals(prefs.getString("selected_mosque_id", "tarfaya"))) {
+                (!"tarfaya".equals(mosqueId) && !hasCustomSchedule)) {
             alarms.cancel(start);
             return;
         }
@@ -39,7 +41,7 @@ public final class BackgroundPrayerScheduler {
         }
         if (startAt == 0L) {
             for (PrayerSchedule.Event event : PrayerSchedule.nextTwoDays(context,
-                    LocalDate.now(ZoneId.of("Africa/Casablanca")))) {
+                    LocalDate.now(ZoneId.of("Africa/Casablanca")), mosqueId)) {
                 if (event.silenceStartsAt() > now) {
                     startAt = event.silenceStartsAt();
                     break;

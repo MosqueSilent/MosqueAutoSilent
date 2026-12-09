@@ -1,4 +1,4 @@
-# Build status for v0.8.1
+# Build status for v0.9.0
 
 ## Current implementation update
 
@@ -9,16 +9,24 @@
 - Scheduled silence/restore now uses prayer-boundary `AlarmManager` broadcasts instead of an Activity `Handler`. Wi-Fi association and geofence transition broadcasts re-evaluate presence. The saved geofence is re-registered after reboot and app replacement.
 - The scheduler uses exact idle alarms when Android grants “Alarms & reminders” access, otherwise it falls back to an inexact idle-compatible alarm. No permanent service or recurring Wi-Fi scan loop is used. Background matching checks the currently associated SSID; nearby-network scans remain user initiated because Android throttles background scans.
 - Home now centers the Iqama countdown in a circular progress gauge, with a deep emerald surface, mint progress and gold accents. A lightweight drawn constellation/zellij pattern sits behind the existing functional pages. Light/dark palette support and all settings, status cards, and actions remain available.
-- Version: `0.8.1` (version code `11`).
+- Setup now supports multiple selected SSIDs per mosque, a moveable OpenStreetMap geofence center with a live radius circle, per-mosque radii, independently editable mosque display names and import of local prayer calendars from CSV.
+- Home's top status chip displays the current phone profile. Language, theme, test overrides and device access controls now sit in Setup; the last tab is Adhkar with the three supplied texts, saved one-read counters and Android sharing.
+- The supplied logo is used by the app header and adaptive launcher icon.
+- Geofence test overrides no longer persist into real geofence state. Both test overrides clear when the Activity leaves the foreground. Existing installs reconcile the saved geofence against current location once after updating.
+- Version: `0.9.0` (version code `12`).
 
-## Verification status for v0.8.1
+## Verification status for v0.9.0
 
-- Browser demo smoke test: passed (6 scenarios). Android manifest XML and `git diff --check`: passed.
-- Local Android build could not run in this environment: no Java runtime or Android SDK Platform 36 was found, and the wrapper could not download Gradle due to restricted network access.
-- GitHub Actions Android debug build #15 for source commit `cb76bb84fe46f5596cb575f9a1dd1d82a77c48d7`: **success**. Browser smoke tests, Android unit tests, debug APK assembly and artifact upload completed.
-- Artifact: `mosque-auto-silent-debug-apk`, ID `16226208782`, 30.7 MB. Download the artifact ZIP from [Actions run #15](https://github.com/MosqueSilent/MosqueAutoSilent/actions/runs/48178959349). Artifact SHA-256: `09d210a7f20d7c90a329a35664495cc0b894508da9238043542cce26d7c4c4ad`.
-- The APK was generated and uploaded by CI; it was not downloaded to this workstation for a local install check.
-- Physical Samsung Galaxy S23 Ultra validation is still required for exact/inexact alarm timing, Samsung battery controls and force-stop behavior, background Wi-Fi association callbacks, geofence transitions and reboot restoration. Confirm background location and Notification Policy Access are granted.
+- Local Android build could not run: the wrapper could not download Gradle 8.11.1 because network access to services.gradle.org was unavailable, and no local Java/JDK compiler is installed.
+- Browser demo smoke test passed (6 scenarios); Android manifest/launcher XML parsing and `git diff --check` passed.
+- Android unit tests, debug build and artifact upload have not yet been run for v0.9.0.
+- Physical Samsung Galaxy S23 Ultra validation remains required for UI layout and RTL, map loading and pin/radius accuracy, multi-SSID matching, schedule CSV import, exact/inexact alarm timing, Samsung battery controls and force-stop behavior, background Wi-Fi association callbacks, geofence transitions and reboot restoration. Confirm background location and Notification Policy Access are granted.
+
+## Previous verified GitHub Actions build (v0.8.1)
+
+- Source commit: `cb76bb84fe46f5596cb575f9a1dd1d82a77c48d7`.
+- Workflow: [Android debug build #15](https://github.com/MosqueSilent/MosqueAutoSilent/actions/runs/48178959349) — **success**.
+- Artifact: `mosque-auto-silent-debug-apk`, ID `16226208782`, 30.7 MB. Its archive SHA-256 is `09d210a7f20d7c90a329a35664495cc0b894508da9238043542cce26d7c4c4ad`.
 
 ## Previous verified GitHub Actions build (v0.7.2)
 
