@@ -2385,7 +2385,7 @@ class MainActivityV3 extends AppCompatActivity {
             case "Map tiles load online from OpenStreetMap; the displayed map area is included in tile requests.": return "تُحمّل الخريطة من OpenStreetMap عبر الإنترنت، ويُرسل نطاق الخريطة الظاهر ضمن طلبات البلاطات.";
             case "Enter a mosque name.": return "أدخل اسم المسجد.";
             case "Prayer calendar imported for this mosque.": return "تم استيراد تقويم الصلاة لهذا المسجد.";
-            case "Prayer calendar imported for this mosque.": return "تم استيراد تقويم الصلاة لهذا المسجد.";
+            
             case "Simulate inside geofence": return "محاكاة الوجود داخل النطاق";
             case "Tarfaya Mosque · Meknes": return "مسجد طرفاية · مكناس";
             case "MOSQUE": return "المسجد";
@@ -2481,7 +2481,7 @@ class MainActivityV3 extends AppCompatActivity {
             case "Dark": return "داكن";
             case "TEST OVERRIDES": return "إعدادات اختبار مؤقتة";
             case "Simulate Wi-Fi presence": return "محاكاة وجود شبكة واي فاي";
-            case "Simulate inside geofence": return "محاكاة الوجود داخل النطاق";
+            
             case "Overrides are for local testing and do not represent mosque-wide attendance.": return "هذه الإعدادات للاختبار المحلي ولا تمثل حضور المسجد كله.";
             case "DEVICE ACCESS": return "إذن الهاتف";
             case "Sound & Do Not Disturb access": return "إذن الصوت وعدم الإزعاج";
