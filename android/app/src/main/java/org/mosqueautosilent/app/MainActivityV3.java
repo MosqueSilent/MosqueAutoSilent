@@ -183,6 +183,7 @@ class MainActivityV3 extends AppCompatActivity {
     private String selectedSsid = "";
     private final List<String> selectedSsids = new ArrayList<>();
     private WebView geofenceMap;
+    private FrameLayout geofenceMapContainer;
     private TextView mapCenterLabel;
     private TextView geofenceRadiusLabel;
     private SeekBar geofenceRadiusSeek;
@@ -326,7 +327,7 @@ class MainActivityV3 extends AppCompatActivity {
         mosqueHeader = textRaw(selectedMosque.name + (selectedMosque.id.equals("tarfaya") ? " · Meknes" : ""), 12, colors.muted, false);
         brand.addView(mosqueHeader);
         header.addView(brand, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView version = text("0.9.0", 11, colors.green, true);
+        TextView version = text("0.9.1", 11, colors.green, true);
         version.setGravity(Gravity.CENTER);
         version.setBackground(roundRect(colors.goodSoft, dp(14), colors.goodSoft));
         header.addView(version, new LinearLayout.LayoutParams(dp(52), dp(30)));
@@ -541,11 +542,13 @@ class MainActivityV3 extends AppCompatActivity {
         mapCenterLabel = text("Map center · " + String.format(Locale.getDefault(), "%.5f, %.5f", mapCenterLatitude, mapCenterLongitude), 11, colors.muted, false);
         locationCard.addView(mapCenterLabel);
         locationCard.addView(text("Map tiles load online from OpenStreetMap; the displayed map area is included in tile requests.", 11, colors.muted, false));
-        geofenceMap = createGeofenceMap();
+        geofenceMapContainer = new FrameLayout(this);
+        geofenceMapContainer.setBackground(roundRect(colors.surface, dp(12), colors.border));
+        geofenceMapContainer.setOnClickListener(v -> ensureGeofenceMap());
         LinearLayout.LayoutParams mapParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(220));
         mapParams.topMargin = dp(8);
         mapParams.bottomMargin = dp(8);
-        locationCard.addView(geofenceMap, mapParams);
+        locationCard.addView(geofenceMapContainer, mapParams);
         geofenceRadiusLabel = text("Geofence radius · " + geofenceRadiusMetres + " m", 13, colors.text, true);
         locationCard.addView(geofenceRadiusLabel);
         geofenceRadiusSeek = new SeekBar(this);
@@ -1614,7 +1617,7 @@ class MainActivityV3 extends AppCompatActivity {
         map.getSettings().setJavaScriptEnabled(true);
         map.getSettings().setDomStorageEnabled(false);
         map.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_DEFAULT);
-        map.getSettings().setUserAgentString("MosqueAutoSilent/0.9.0 (Android WebView)");
+        map.getSettings().setUserAgentString("MosqueAutoSilent/0.9.1 (Android WebView)");
         map.addJavascriptInterface(new Object() {
             @JavascriptInterface public void centerChanged(double latitude, double longitude) {
                 if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return;
@@ -1637,6 +1640,21 @@ class MainActivityV3 extends AppCompatActivity {
             + "</script></body></html>";
         map.loadDataWithBaseURL("https://mosqueautosilent.local/", html, "text/html", "UTF-8", null);
         return map;
+    }
+
+    private void ensureGeofenceMap() {
+        if (geofenceMap != null || geofenceMapContainer == null) return;
+        try {
+            geofenceMap = createGeofenceMap();
+            geofenceMapContainer.addView(geofenceMap, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } catch (RuntimeException error) {
+            android.util.Log.e("MosqueAutoSilent", "Unable to initialize setup map", error);
+            TextView fallback = text("Map unavailable. The saved geofence remains usable.", 12, colors.muted, false);
+            fallback.setGravity(Gravity.CENTER);
+            geofenceMapContainer.addView(fallback, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
     }
 
     private void updateGeofenceMapCircle() {
@@ -1693,6 +1711,7 @@ class MainActivityV3 extends AppCompatActivity {
         if (pageContainer == null) return;
         for (int i = 0; i < pageContainer.getChildCount(); i++)
             pageContainer.getChildAt(i).setVisibility(i == index ? View.VISIBLE : View.GONE);
+        if (index == PAGE_SETUP) ensureGeofenceMap();
     }
 
     private void showAndSelectPage(int index) {
@@ -2385,7 +2404,6 @@ class MainActivityV3 extends AppCompatActivity {
             case "Map tiles load online from OpenStreetMap; the displayed map area is included in tile requests.": return "تُحمّل الخريطة من OpenStreetMap عبر الإنترنت، ويُرسل نطاق الخريطة الظاهر ضمن طلبات البلاطات.";
             case "Enter a mosque name.": return "أدخل اسم المسجد.";
             case "Prayer calendar imported for this mosque.": return "تم استيراد تقويم الصلاة لهذا المسجد.";
-            
             case "Simulate inside geofence": return "محاكاة الوجود داخل النطاق";
             case "Tarfaya Mosque · Meknes": return "مسجد طرفاية · مكناس";
             case "MOSQUE": return "المسجد";
@@ -2481,7 +2499,6 @@ class MainActivityV3 extends AppCompatActivity {
             case "Dark": return "داكن";
             case "TEST OVERRIDES": return "إعدادات اختبار مؤقتة";
             case "Simulate Wi-Fi presence": return "محاكاة وجود شبكة واي فاي";
-            
             case "Overrides are for local testing and do not represent mosque-wide attendance.": return "هذه الإعدادات للاختبار المحلي ولا تمثل حضور المسجد كله.";
             case "DEVICE ACCESS": return "إذن الهاتف";
             case "Sound & Do Not Disturb access": return "إذن الصوت وعدم الإزعاج";
