@@ -125,7 +125,6 @@ class MainActivityV3 extends AppCompatActivity {
     private TextView homeCountdownLabel;
     private TextView homeNextPrayer;
     private IqamaCountdownView homeCountdownRing;
-    private TextView homeProfile;
     private TextView homeTopProfile;
     private TextView sessionStatus;
     private TextView attendeeStatus;
@@ -361,7 +360,7 @@ class MainActivityV3 extends AppCompatActivity {
         mosqueHeader = textRaw(selectedMosque.name + (selectedMosque.id.equals("tarfaya") ? " · Meknes" : ""), 12, colors.muted, false);
         brand.addView(mosqueHeader);
         header.addView(brand, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView version = text("0.9.2", 11, colors.green, true);
+        TextView version = text("0.9.3", 11, colors.green, true);
         version.setGravity(Gravity.CENTER);
         version.setBackground(roundRect(colors.goodSoft, dp(14), colors.goodSoft));
         header.addView(version, new LinearLayout.LayoutParams(dp(52), dp(30)));
@@ -1393,9 +1392,6 @@ class MainActivityV3 extends AppCompatActivity {
         homeModeStatus.setTextColor(active ? colors.good : anyRuleEnabled && wifi && inside ? colors.good : colors.waiting);
         homeModeStatus.setBackground(roundRect(active ? colors.goodSoft : anyRuleEnabled && wifi && inside ? colors.goodSoft : colors.waitingSoft,
             dp(15), active ? colors.goodSoft : anyRuleEnabled && wifi && inside ? colors.goodSoft : colors.waitingSoft));
-        homeProfile.setText(L("Phone profile · " + AudioProfileController.modeName(audioController.currentMode()) +
-            (active && activeRestoreAt > 0 ? "   ·   restores " + timeOf(activeRestoreAt) : "")));
-        homeProfile.setTextColor(colors.muted);
         if (homeTopProfile != null) {
             homeTopProfile.setText(L("Phone profile · " + AudioProfileController.modeName(audioController.currentMode())));
             homeTopProfile.setTextColor(active ? colors.good : colors.muted);
@@ -1651,7 +1647,7 @@ class MainActivityV3 extends AppCompatActivity {
         map.getSettings().setJavaScriptEnabled(true);
         map.getSettings().setDomStorageEnabled(false);
         map.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_DEFAULT);
-        map.getSettings().setUserAgentString("MosqueAutoSilent/0.9.2 (Android WebView)");
+        map.getSettings().setUserAgentString("MosqueAutoSilent/0.9.3 (Android WebView)");
         map.addJavascriptInterface(new Object() {
             @JavascriptInterface public void centerChanged(double latitude, double longitude) {
                 if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return;

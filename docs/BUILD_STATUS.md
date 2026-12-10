@@ -1,4 +1,4 @@
-# Build status for v0.9.2
+# Build status for v0.9.3
 
 ## Current implementation update
 
@@ -13,18 +13,25 @@
 - Home's top status chip displays the current phone profile. Language, theme, test overrides and device access controls now sit in Setup; the last tab is Adhkar with the three supplied texts, saved one-read counters and Android sharing.
 - The supplied logo is used by the app header and adaptive launcher icon.
 - Launcher artwork uses density-sized adaptive icon foreground assets with safe padding, avoiding an oversized `drawable-nodpi` bitmap being cropped/zoomed by the launcher.
-- Startup and resume now catch Java runtime exceptions and show a selectable diagnostic with the exception and top stack frames. The original crash cause remains unconfirmed until tested on the affected phone.
+- Startup and resume now catch Java runtime exceptions and show a selectable diagnostic with the exception and top stack frames.
+- Fixed the confirmed startup `NullPointerException`: `updateHome()` attempted to update the obsolete `homeProfile` view after the profile chip had been replaced by `homeTopProfile`.
 - The Setup geofence map WebView is initialized only when Setup is opened.
 - Geofence test overrides no longer persist into real geofence state. Both test overrides clear when the Activity leaves the foreground. Existing installs reconcile the saved geofence against current location once after updating.
-- Version: `0.9.2` (version code `14`).
+- Version: `0.9.3` (version code `15`).
 
-## Verification status for v0.9.2
+## Verification status for v0.9.3
 
 - Local Android build could not run: the wrapper could not download Gradle 8.11.1 because network access to services.gradle.org was unavailable, and no local Java/JDK compiler is installed.
 - Browser demo smoke test passed (6 scenarios); Android manifest/launcher XML parsing and `git diff --check` passed.
-- Browser demo smoke test passed (6 scenarios); Android manifest/launcher XML parsing and `git diff --check` passed.
-- GitHub Actions run [#19](https://github.com/MosqueSilent/MosqueAutoSilent/actions/runs/48448523264) for source commit `0b61ad0f43b6fef85296b0c67ee0231dca8bd78a` completed successfully. It ran the browser smoke test, Android unit tests and `assembleDebug`, then uploaded the actual `app-debug.apk` as `mosque-auto-silent-debug-apk` (artifact ID `16354244563`, 31 MB; archive SHA-256 `a8498fac10199c08bc4d5c63bbe8589739a5319d2498518ca02790f990370715`). Download it from the [run's artifact section](https://github.com/MosqueSilent/MosqueAutoSilent/actions/runs/48448523264#artifacts); the ZIP contains `app-debug.apk`.
+- The user's screenshot confirms a `NullPointerException` in `updateHome()` at the stale `homeProfile.setText()` call. This was removed; the existing `homeTopProfile` chip is the current phone-profile view.
+- Browser smoke test and Android build are pending the next GitHub Actions run for v0.9.3.
 - Physical Samsung Galaxy S23 Ultra validation remains required for UI layout and RTL, map loading and pin/radius accuracy, multi-SSID matching, schedule CSV import, exact/inexact alarm timing, Samsung battery controls and force-stop behavior, background Wi-Fi association callbacks, geofence transitions and reboot restoration. Confirm background location and Notification Policy Access are granted.
+
+## Previous verified GitHub Actions build (v0.9.2)
+
+- Source commit: `0b61ad0f43b6fef85296b0c67ee0231dca8bd78a`.
+- Workflow: [Android debug build #19](https://github.com/MosqueSilent/MosqueAutoSilent/actions/runs/48448523264) — **success**.
+- Artifact: `mosque-auto-silent-debug-apk`, ID `16354244563`, 31 MB.
 
 ## Previous verified GitHub Actions build (v0.9.1)
 

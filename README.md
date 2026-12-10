@@ -1,6 +1,6 @@
 # Mosque Auto-Silent
 
-## Android prototype v0.9.2
+## Android prototype v0.9.3
 
 Mosque Auto-Silent helps an attendee's Android phone silence its ringer during prayer. The Home screen lets the user independently enable selected mosque Wi-Fi, geofence presence and the prayer-time window; every enabled rule must match. The app saves and restores the phone's previous ringer profile. One or more Wi-Fi SSIDs are saved per mosque and remain selected when the phone is outside those networks' range.
 
