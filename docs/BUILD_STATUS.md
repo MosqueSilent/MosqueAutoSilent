@@ -24,7 +24,8 @@
 - Local Android build could not run: the wrapper could not download Gradle 8.11.1 because network access to services.gradle.org was unavailable, and no local Java/JDK compiler is installed.
 - Browser demo smoke test passed (6 scenarios); Android manifest/launcher XML parsing and `git diff --check` passed.
 - The user's screenshot confirms a `NullPointerException` in `updateHome()` at the stale `homeProfile.setText()` call. This was removed; the existing `homeTopProfile` chip is the current phone-profile view.
-- Browser smoke test and Android build are pending the next GitHub Actions run for v0.9.3.
+- Browser demo smoke test passed (6 scenarios); Android manifest/launcher XML parsing and `git diff --check` passed.
+- GitHub Actions run [#20](https://github.com/MosqueSilent/MosqueAutoSilent/actions/runs/48453719750) for source commit `b3d21512b8b2408464ccd9f8a11a1e735a0dd39b` completed successfully. It ran the browser smoke test, Android unit tests and `assembleDebug`, then uploaded `app-debug.apk` as `mosque-auto-silent-debug-apk` (artifact ID `16358447238`, 31 MB; archive SHA-256 `0bf0a7bf7d33271cb5f615732029ffad0b021c082692cd1267a45e2280b6e906`). Download it from the [run's artifact section](https://github.com/MosqueSilent/MosqueAutoSilent/actions/runs/48453719750#artifacts); the ZIP contains `app-debug.apk`.
 - Physical Samsung Galaxy S23 Ultra validation remains required for UI layout and RTL, map loading and pin/radius accuracy, multi-SSID matching, schedule CSV import, exact/inexact alarm timing, Samsung battery controls and force-stop behavior, background Wi-Fi association callbacks, geofence transitions and reboot restoration. Confirm background location and Notification Policy Access are granted.
 
 ## Previous verified GitHub Actions build (v0.9.2)
