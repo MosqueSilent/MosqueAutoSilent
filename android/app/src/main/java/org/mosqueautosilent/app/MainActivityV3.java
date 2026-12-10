@@ -20,6 +20,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.GestureDetector;
 import android.text.InputType;
@@ -95,6 +96,7 @@ import java.util.function.Consumer;
 
 /** Mosque Auto-Silent's refreshed native interface and local session controller. */
 class MainActivityV3 extends AppCompatActivity {
+    private static final String TAG = "MosqueAutoSilent";
     private static final int PAGE_HOME = 0;
     private static final int PAGE_SETUP = 1;
     private static final int PAGE_SCHEDULE = 2;
@@ -150,6 +152,7 @@ class MainActivityV3 extends AppCompatActivity {
     private Translator translator;
     private boolean translationReady;
     private boolean translating;
+    private boolean startupFailed;
     private boolean translationChanged;
     private final ArrayDeque<String> translationQueue = new ArrayDeque<>();
     private final Set<String> queuedTranslations = new HashSet<>();
@@ -237,14 +240,22 @@ class MainActivityV3 extends AppCompatActivity {
 
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
-            evaluateState();
-            handler.postDelayed(this, 1000L);
+            if (startupFailed) return;
+            try {
+                evaluateState();
+                handler.postDelayed(this, 1000L);
+            } catch (RuntimeException error) {
+                Log.e(TAG, "Periodic status refresh failed", error);
+                showStartupFailure(error);
+            }
         }
     };
     @Override protected void onCreate(Bundle savedInstanceState) {
         SharedPreferences preferences = getSharedPreferences(GeofenceReceiver.PREFS, MODE_PRIVATE);
         AppCompatDelegate.setDefaultNightMode(preferences.getInt(KEY_THEME_MODE, AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM));
         super.onCreate(savedInstanceState);
+
+        try {
 
         store = preferences;
         if (!store.getBoolean("geo_simulation_ephemeral_v2", false)) {
@@ -307,6 +318,29 @@ class MainActivityV3 extends AppCompatActivity {
         schedulePrayerAlarms();
         BackgroundPrayerScheduler.scheduleNext(this);
         evaluateState();
+        } catch (RuntimeException error) {
+            Log.e(TAG, "Activity startup failed", error);
+            showStartupFailure(error);
+        }
+    }
+
+    private void showStartupFailure(RuntimeException error) {
+        startupFailed = true;
+        handler.removeCallbacks(ticker);
+        StringBuilder details = new StringBuilder(error.getClass().getSimpleName());
+        if (error.getMessage() != null && !error.getMessage().isEmpty()) details.append(": ").append(error.getMessage());
+        for (StackTraceElement frame : error.getStackTrace()) {
+            details.append("\n at ").append(frame);
+            if (details.length() > 1800) break;
+        }
+        TextView diagnostic = new TextView(this);
+        diagnostic.setText("Mosque Auto-Silent could not finish starting.\n\nPlease share or screenshot this diagnostic:\n\n" + details);
+        diagnostic.setTextSize(15);
+        diagnostic.setTextColor(Color.WHITE);
+        diagnostic.setBackgroundColor(Color.rgb(7, 29, 24));
+        diagnostic.setPadding(dp(24), dp(32), dp(24), dp(32));
+        diagnostic.setTextIsSelectable(true);
+        setContentView(diagnostic);
     }
 
     private void buildUi() {
@@ -327,7 +361,7 @@ class MainActivityV3 extends AppCompatActivity {
         mosqueHeader = textRaw(selectedMosque.name + (selectedMosque.id.equals("tarfaya") ? " · Meknes" : ""), 12, colors.muted, false);
         brand.addView(mosqueHeader);
         header.addView(brand, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView version = text("0.9.1", 11, colors.green, true);
+        TextView version = text("0.9.2", 11, colors.green, true);
         version.setGravity(Gravity.CENTER);
         version.setBackground(roundRect(colors.goodSoft, dp(14), colors.goodSoft));
         header.addView(version, new LinearLayout.LayoutParams(dp(52), dp(30)));
@@ -1617,7 +1651,7 @@ class MainActivityV3 extends AppCompatActivity {
         map.getSettings().setJavaScriptEnabled(true);
         map.getSettings().setDomStorageEnabled(false);
         map.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_DEFAULT);
-        map.getSettings().setUserAgentString("MosqueAutoSilent/0.9.1 (Android WebView)");
+        map.getSettings().setUserAgentString("MosqueAutoSilent/0.9.2 (Android WebView)");
         map.addJavascriptInterface(new Object() {
             @JavascriptInterface public void centerChanged(double latitude, double longitude) {
                 if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return;
@@ -2744,6 +2778,8 @@ class MainActivityV3 extends AppCompatActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (startupFailed || store == null || wifiScanner == null) return;
+        try {
         handler.removeCallbacks(ticker);
         handler.post(ticker);
         if (hasWifiPermissions()) scanWifi(false);
@@ -2752,9 +2788,17 @@ class MainActivityV3 extends AppCompatActivity {
         schedulePrayerAlarms();
         BackgroundPrayerScheduler.scheduleNext(this);
         refreshAlarmAccessUi();
+        } catch (RuntimeException error) {
+            Log.e(TAG, "Activity resume failed", error);
+            showStartupFailure(error);
+        }
     }
 
     @Override protected void onPause() {
+        if (startupFailed || store == null) {
+            super.onPause();
+            return;
+        }
         manualWifiOverride = false;
         manualGeoOverride = false;
         if (demoWifiSwitch != null && demoWifiSwitch.isChecked()) demoWifiSwitch.setChecked(false);
@@ -2768,7 +2812,7 @@ class MainActivityV3 extends AppCompatActivity {
     @Override protected void onDestroy() {
         super.onDestroy();
         handler.removeCallbacksAndMessages(null);
-        wifiScanner.unregister();
+        if (wifiScanner != null) wifiScanner.unregister();
         if (translator != null) translator.close();
     }
 

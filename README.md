@@ -1,6 +1,6 @@
 # Mosque Auto-Silent
 
-## Android prototype v0.9.1
+## Android prototype v0.9.2
 
 Mosque Auto-Silent helps an attendee's Android phone silence its ringer during prayer. The Home screen lets the user independently enable selected mosque Wi-Fi, geofence presence and the prayer-time window; every enabled rule must match. The app saves and restores the phone's previous ringer profile. One or more Wi-Fi SSIDs are saved per mosque and remain selected when the phone is outside those networks' range.
 
@@ -33,6 +33,8 @@ Swipe down on a page refreshes its visible data; Home and Setup refresh Wi-Fi an
 ### Background behavior
 
 The Setup geofence map is created only when Setup is opened; the Home screen no longer initializes the map WebView during launch. This is a startup hardening change because the reported crash did not include a crash trace, so the exact cause still needs confirmation on the affected phone.
+
+The launcher icon uses density-sized adaptive foreground artwork with a smaller mark and safe padding. If startup encounters a Java runtime exception, the app now keeps a diagnostic screen open so the error can be shared instead of immediately closing.
 
 The app does not run a permanent foreground service or poll Wi-Fi in a loop. It schedules prayer-boundary and restore alarms, reacts to Android Wi-Fi association and geofence transition events, and restores the saved geofence after reboot or app update. Setup explains and links to Android's optional “Alarms & reminders” special access: exact alarm access improves prayer-time accuracy; without it Android receives an inexact idle-compatible alarm that it may delay. Wi-Fi matching in the background uses the currently connected SSID (and not a recurring scan); Android throttles background Wi-Fi scans, so keep the phone configured to auto-join the mosque network. Samsung battery controls and force-stop can still delay or block events.
 
