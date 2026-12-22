@@ -2,6 +2,7 @@ package org.mosqueautosilent.app;
 
 import android.Manifest;
 import android.app.AlarmManager;
+import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -39,6 +40,7 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.widget.ViewFlipper;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.JavascriptInterface;
@@ -192,16 +194,25 @@ class MainActivityV3 extends AppCompatActivity {
     private double mapCenterLatitude;
     private double mapCenterLongitude;
     private ActivityResultLauncher<Intent> scheduleImportRequest;
+    private ActivityResultLauncher<Intent> adhkarCarouselRequest;
+    private boolean adhkarCarouselOpen;
     private TextView adhkarArabic;
     private TextView adhkarTransliteration;
     private TextView adhkarTranslation;
     private TextView adhkarSource;
     private TextView adhkarCounter;
     private TextView adhkarPosition;
-    private Button adhkarNext;
     private int adhkarIndex;
     private int[] adhkarCounts = {0, 0, 0};
-    private static final String[] ADHKAR_TITLES = {"When leaving the home", "When leaving the home", "Invocation for going to the mosque"};
+    private int[] afterPrayerCounts = {0, 0, 0, 0, 0, 0};
+    private final List<TextView> afterPrayerCounters = new ArrayList<>();
+    private ViewFlipper adhkarCarousel;
+    private TextView adhkarCarouselPosition;
+    private View dailyDhikrCard;
+    private View carouselCard;
+    private View afterPrayerCard;
+    private View adhkarCounterBlock;
+    private static final String[] ADHKAR_TITLES = {"When leaving the home", "Seeking protection when going out", "Invocation for going to the mosque"};
     private static final String[] ADHKAR_ARABIC = {
         "بِسْمِ اللهِ، تَوَكَّلْتُ عَلَى اللهِ، وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللهِ.",
         "اللَّهُمَّ إِنِّي أَعُوذُ بِكَ أَنْ أَضِلَّ، أَوْ أُضَلَّ، أَوْ أَزِلَّ، أَوْ أُزَلَّ، أَوْ أَظْلِمَ، أَوْ أُظْلَمَ، أَوْ أَجْهَلَ، أَوْ يُجْهَلَ عَلَيَّ.",
@@ -233,6 +244,7 @@ class MainActivityV3 extends AppCompatActivity {
     private long activeIqamaAt;
     private long activeRestoreAt;
     private LocalDate displayedDate;
+    private PrayerPhase displayPhase = PrayerPhase.COUNTDOWN;
     private int selectedPage = PAGE_HOME;
     private ActivityResultLauncher<String[]> permissionRequest;
     private Runnable pendingNearbyMosqueSearch;
@@ -268,7 +280,6 @@ class MainActivityV3 extends AppCompatActivity {
         selectedPage = clamp(store.getInt("selected_page", PAGE_HOME), PAGE_HOME, PAGE_MORE);
         if (savedInstanceState != null) selectedPage = clamp(savedInstanceState.getInt("selected_page", selectedPage), PAGE_HOME, PAGE_MORE);
         loadMosqueProfiles();
-        colors = new UiPalette(isNightMode());
         wifiScanner = new WifiScanner(this);
         geofenceManager = new GeofenceManager(this);
         audioController = new AudioProfileController(this);
@@ -279,10 +290,14 @@ class MainActivityV3 extends AppCompatActivity {
         ruleGeoEnabled = store.getBoolean("rule_geofence_enabled", true);
         ruleTimeEnabled = store.getBoolean("rule_prayer_time_enabled", true);
         durationMinutes = clamp(store.getInt("duration_minutes", PrayerWindow.DEFAULT_DURATION_MINUTES), 1, 30);
-        geofenceRadiusMetres = clamp(store.getInt("geofence_radius", 100), 50, 400);
-        geofenceRadiusMetres = clamp(store.getInt("geofence_radius_" + selectedMosque.id, geofenceRadiusMetres), 50, 400);
+        geofenceRadiusMetres = clamp(store.getInt("geofence_radius", 100), 20, 400);
+        geofenceRadiusMetres = clamp(store.getInt("geofence_radius_" + selectedMosque.id, geofenceRadiusMetres), 20, 400);
         for (int i = 0; i < adhkarCounts.length; i++) adhkarCounts[i] = clamp(store.getInt("adhkar_count_" + i, 0), 0, ADHKAR_TARGETS[i]);
+        int[] afterPrayerTargets = {3, 1, 33, 33, 33, 1};
+        for (int i = 0; i < afterPrayerCounts.length; i++) afterPrayerCounts[i] = clamp(store.getInt("after_prayer_count_" + i, 0), 0, afterPrayerTargets[i]);
         testIqamaAt = store.getLong("test_iqama_at", 0L);
+        displayPhase = prayerPhase(System.currentTimeMillis());
+        colors = new UiPalette(isNightMode(), displayPhase);
         activeIqamaAt = store.getLong("active_iqama_at", 0L);
         activeRestoreAt = store.getLong("active_restore_at", 0L);
         active = store.getBoolean("mosque_active", false) || audioController.hasPendingRestore();
@@ -304,6 +319,11 @@ class MainActivityV3 extends AppCompatActivity {
         scheduleImportRequest = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
             if (result.getResultCode() == RESULT_OK && result.getData() != null && result.getData().getData() != null)
                 importMosqueSchedule(result.getData().getData());
+        });
+        adhkarCarouselRequest = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+            adhkarCarouselOpen = false;
+            if (result.getResultCode() == Activity.RESULT_OK) showDhikr(3);
+            else if (adhkarTitleView != null) showDhikr(2);
         });
         boolean fenceBelongsToSelectedMosque = selectedMosque.id.equals(store.getString("geofence_mosque_id", "tarfaya"));
         mapCenterLatitude = fenceBelongsToSelectedMosque && store.contains("geofence_lat_e6")
@@ -360,7 +380,7 @@ class MainActivityV3 extends AppCompatActivity {
         mosqueHeader = textRaw(selectedMosque.name + (selectedMosque.id.equals("tarfaya") ? " · Meknes" : ""), 12, colors.muted, false);
         brand.addView(mosqueHeader);
         header.addView(brand, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView version = text("0.9.3", 11, colors.green, true);
+        TextView version = text("1.0.0", 11, colors.green, true);
         version.setGravity(Gravity.CENTER);
         version.setBackground(roundRect(colors.goodSoft, dp(14), colors.goodSoft));
         header.addView(version, new LinearLayout.LayoutParams(dp(52), dp(30)));
@@ -413,7 +433,17 @@ class MainActivityV3 extends AppCompatActivity {
                         return true;
                     }
                     if (dx > dp(90) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
+                        if (gesturePage == PAGE_MORE) {
+                            if (isCarouselGesture(scroll, start.getY())) moveAdhkarCarousel(-1);
+                            else showDhikr(Math.max(0, adhkarIndex - 1));
+                            return true;
+                        }
                         showAndSelectPage((gesturePage + 1) % (PAGE_MORE + 1));
+                        return true;
+                    }
+                    if (dx < -dp(90) && Math.abs(dx) > Math.abs(dy) * 1.2f && gesturePage == PAGE_MORE) {
+                        if (isCarouselGesture(scroll, start.getY())) moveAdhkarCarousel(1);
+                        else showDhikr(Math.min(ADHKAR_ARABIC.length - 1, adhkarIndex + 1));
                         return true;
                     }
                     return false;
@@ -510,40 +540,11 @@ class MainActivityV3 extends AppCompatActivity {
         page.addView(text("STATUS KEY", 10, colors.muted, true));
         addLegend(page);
 
-        addSpace(page, 12);
-        addSection(page, "AUTOMATION RULES");
-        LinearLayout rules = card();
-        ruleWifiSwitch = addRuleSwitch(rules, "Selected mosque Wi-Fi", ruleWifiEnabled, checked -> {
-            ruleWifiEnabled = checked;
-            store.edit().putBoolean("rule_wifi_enabled", checked).apply();
-            evaluateState();
-        });
-        ruleGeoSwitch = addRuleSwitch(rules, "Inside mosque geofence", ruleGeoEnabled, checked -> {
-            ruleGeoEnabled = checked;
-            store.edit().putBoolean("rule_geofence_enabled", checked).apply();
-            evaluateState();
-        });
-        ruleTimeSwitch = addRuleSwitch(rules, "Prayer time window", ruleTimeEnabled, checked -> {
-            ruleTimeEnabled = checked;
-            store.edit().putBoolean("rule_prayer_time_enabled", checked).apply();
-            if (!checked && active) {
-                activeRestoreAt = 0L;
-                store.edit().remove("active_restore_at").apply();
-                BackgroundPrayerScheduler.cancelRestore(this);
-            } else if (checked && active && activeRestoreAt <= 0L) {
-                restoreSound("Prayer timing enabled");
-            }
-            schedulePrayerAlarms();
-            BackgroundPrayerScheduler.scheduleNext(this);
-            evaluateState();
-        });
-        rules.addView(text("All enabled rules must match. With prayer timing off, silence follows the enabled presence rules until you leave or end Salat.",
-            12, colors.muted, false));
-        page.addView(rules);
     }
 
     private void buildSetupPage(LinearLayout page) {
         addPageTitle(page, "Setup", "Choose the Wi-Fi and location conditions for this phone.");
+        buildAutomationRules(page);
         addSection(page, "MOSQUE");
         LinearLayout mosqueCard = card();
         mosqueCard.addView(text("Selected mosque", 14, colors.text, true));
@@ -585,12 +586,12 @@ class MainActivityV3 extends AppCompatActivity {
         geofenceRadiusLabel = text("Geofence radius · " + geofenceRadiusMetres + " m", 13, colors.text, true);
         locationCard.addView(geofenceRadiusLabel);
         geofenceRadiusSeek = new SeekBar(this);
-        geofenceRadiusSeek.setMax(350);
-        geofenceRadiusSeek.setProgress(geofenceRadiusMetres - 50);
+        geofenceRadiusSeek.setMax(380);
+        geofenceRadiusSeek.setProgress(geofenceRadiusMetres - 20);
         locationCard.addView(geofenceRadiusSeek);
         geofenceRadiusSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                geofenceRadiusMetres = progress + 50;
+                geofenceRadiusMetres = progress + 20;
                 geofenceRadiusLabel.setText(L("Geofence radius · " + geofenceRadiusMetres + " m"));
                 store.edit().putInt("geofence_radius", geofenceRadiusMetres)
                     .putInt("geofence_radius_" + selectedMosque.id, geofenceRadiusMetres).apply();
@@ -664,10 +665,56 @@ class MainActivityV3 extends AppCompatActivity {
             } else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 android.net.Uri.parse("package:" + getPackageName())));
         });
-        alarmCard.addView(text("Only prayer boundaries and restores are scheduled; the app does not run a polling service. Android or Samsung battery controls can still delay background events.",
+        alarmCard.addView(text("A wake-up alarm requests one Wi-Fi scan 60 seconds before Iqama, then checks again when silence should begin. Android can throttle background scans and delay alarms.",
             12, colors.muted, false));
         page.addView(alarmCard);
+        addSection(page, "SCREEN-LOCKED OPERATION");
+        LinearLayout batteryCard = card();
+        batteryCard.addView(text("For reliable checks while the screen is locked, allow background location, keep Wi-Fi auto-join enabled, and set this app to Unrestricted battery use. On Samsung, also add it to Never sleeping apps.",
+            13, colors.text, false));
+        Button batterySettings = button("Open battery optimization settings", false);
+        batteryCard.addView(batterySettings, matchWrap());
+        batterySettings.setOnClickListener(v -> {
+            try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
+            catch (RuntimeException ignored) {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + getPackageName())));
+            }
+        });
+        page.addView(batteryCard);
         buildPreferencesAndAccess(page);
+    }
+
+    private void buildAutomationRules(LinearLayout page) {
+        addSection(page, "AUTOMATION RULES");
+        LinearLayout rules = card();
+        ruleWifiSwitch = addRuleSwitch(rules, "Selected mosque Wi-Fi", ruleWifiEnabled, checked -> {
+            ruleWifiEnabled = checked;
+            store.edit().putBoolean("rule_wifi_enabled", checked).apply();
+            evaluateState();
+        });
+        ruleGeoSwitch = addRuleSwitch(rules, "Inside mosque geofence", ruleGeoEnabled, checked -> {
+            ruleGeoEnabled = checked;
+            store.edit().putBoolean("rule_geofence_enabled", checked).apply();
+            evaluateState();
+        });
+        ruleTimeSwitch = addRuleSwitch(rules, "Prayer time window", ruleTimeEnabled, checked -> {
+            ruleTimeEnabled = checked;
+            store.edit().putBoolean("rule_prayer_time_enabled", checked).apply();
+            if (!checked && active) {
+                activeRestoreAt = 0L;
+                store.edit().remove("active_restore_at").apply();
+                BackgroundPrayerScheduler.cancelRestore(this);
+            } else if (checked && active && activeRestoreAt <= 0L) {
+                restoreSound("Prayer timing enabled");
+            }
+            schedulePrayerAlarms();
+            BackgroundPrayerScheduler.scheduleNext(this);
+            evaluateState();
+        });
+        rules.addView(text("All enabled rules must match. With prayer timing off, silence follows the enabled presence rules until you leave or end Salat.",
+            12, colors.muted, false));
+        page.addView(rules);
     }
 
     private void buildSchedulePage(LinearLayout page) {
@@ -812,7 +859,6 @@ class MainActivityV3 extends AppCompatActivity {
 
     private void buildMorePage(LinearLayout page) {
         addPageTitle(page, "Adhkar", "Read, count and share these supplications.");
-        addSection(page, "DAILY SUPPLICATIONS");
         LinearLayout titleCard = card();
         TextView title = text("", 19, colors.text, true);
         title.setGravity(Gravity.CENTER);
@@ -820,8 +866,10 @@ class MainActivityV3 extends AppCompatActivity {
         page.addView(titleCard);
 
         LinearLayout prayerCard = card();
+        dailyDhikrCard = prayerCard;
         prayerCard.setPadding(dp(20), dp(22), dp(20), dp(22));
         prayerCard.setBackground(roundRect(colors.hero, dp(24), colors.border));
+        prayerCard.setOnClickListener(v -> incrementDhikr());
         adhkarArabic = text("", 27, colors.heroMuted, true);
         adhkarArabic.setGravity(Gravity.CENTER);
         adhkarArabic.setTextDirection(View.TEXT_DIRECTION_RTL);
@@ -848,7 +896,58 @@ class MainActivityV3 extends AppCompatActivity {
         share.setOnClickListener(v -> shareCurrentDhikr());
         page.addView(prayerCard);
 
+        LinearLayout imageCard = card();
+        carouselCard = imageCard;
+        imageCard.setOnClickListener(v -> launchAdhkarCarousel());
+        TextView carouselTitle = text("A supplication for light", 18, colors.text, true);
+        carouselTitle.setGravity(Gravity.CENTER);
+        imageCard.addView(carouselTitle, matchWrap());
+        addSpace(imageCard, 12);
+        adhkarCarousel = new ViewFlipper(this);
+        adhkarCarousel.setBackground(roundRect(colors.hero, dp(18), colors.border));
+        adhkarCarousel.setClipToOutline(true);
+        String[] imageNames = {"adhkar_light_01", "adhkar_light_02", "adhkar_light_03", "adhkar_light_04", "adhkar_light_05"};
+        for (String imageName : imageNames) {
+            ImageView image = new ImageView(this);
+            int imageId = getResources().getIdentifier(imageName, "drawable", getPackageName());
+            if (imageId != 0) image.setImageResource(imageId);
+            image.setContentDescription("Light supplication illustration");
+            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            image.setAdjustViewBounds(true);
+            adhkarCarousel.addView(image, new ViewFlipper.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(218)));
+        }
+        imageCard.addView(adhkarCarousel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(218)));
+        adhkarCarouselPosition = text("1 / 5", 13, colors.muted, true);
+        adhkarCarouselPosition.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams carouselPositionParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        carouselPositionParams.topMargin = dp(10);
+        imageCard.addView(adhkarCarouselPosition, carouselPositionParams);
+        TextView carouselHint = text("Swipe the image to continue through the supplication.", 13, colors.muted, false);
+        carouselHint.setGravity(Gravity.CENTER);
+        imageCard.addView(carouselHint, matchWrap());
+        page.addView(imageCard);
+
+        LinearLayout afterPrayer = column();
+        afterPrayerCard = afterPrayer;
+        TextView afterPrayerIntro = text("Tap each remembrance to count it. Your progress resets after the next prayer.", 14, colors.muted, false);
+        afterPrayerIntro.setGravity(Gravity.CENTER);
+        afterPrayer.addView(afterPrayerIntro, matchWrap());
+        addSpace(afterPrayer, 8);
+        addAfterPrayerCounter(afterPrayer, "Seek forgiveness", "أَسْتَغْفِرُ اللَّهَ", "Astaghfirullah", 3);
+        addAfterPrayerCounter(afterPrayer, "Allah is Peace", "اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ", "Allahumma anta as-salam wa minka as-salam, tabarakta ya dhal-jalali wal-ikram", 1);
+        addAfterPrayerCounter(afterPrayer, "Glorify Allah", "سُبْحَانَ اللَّهِ", "SubhanAllah", 33);
+        addAfterPrayerCounter(afterPrayer, "Praise Allah", "الْحَمْدُ لِلَّهِ", "Alhamdulillah", 33);
+        addAfterPrayerCounter(afterPrayer, "Declare Allah's greatness", "اللَّهُ أَكْبَرُ", "Allahu Akbar", 33);
+        addAfterPrayerCounter(afterPrayer, "Complete one hundred", "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ", "La ilaha illallahu wahdahu la sharika lahu, lahul-mulku wa lahul-hamdu wa huwa AAala kulli shay'in qadeer", 1);
+        TextView source = text("Sources: Sahih Muslim 591 and Sahih Muslim 597a.", 12, colors.muted, false);
+        source.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams sourceParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sourceParams.topMargin = dp(12);
+        afterPrayer.addView(source, sourceParams);
+        page.addView(afterPrayer);
+
         LinearLayout counterCard = column();
+        adhkarCounterBlock = counterCard;
         counterCard.setGravity(Gravity.CENTER);
         counterCard.setPadding(0, dp(14), 0, dp(8));
         int gold = Color.rgb(214, 184, 103);
@@ -856,6 +955,7 @@ class MainActivityV3 extends AppCompatActivity {
         adhkarCounter.setGravity(Gravity.CENTER);
         adhkarCounter.setPadding(dp(24), dp(20), dp(24), dp(20));
         adhkarCounter.setBackground(roundRect(colors.hero, dp(60), gold));
+        adhkarCounter.setOnClickListener(v -> incrementDhikr());
         counterCard.addView(adhkarCounter, new LinearLayout.LayoutParams(dp(112), dp(112)));
         adhkarPosition = text("1 / 3", 13, colors.muted, true);
         adhkarPosition.setGravity(Gravity.CENTER);
@@ -864,46 +964,109 @@ class MainActivityV3 extends AppCompatActivity {
         counterCard.addView(adhkarPosition, positionParams);
         page.addView(counterCard);
 
-        Button count = button("Mark as read", true);
-        page.addView(count, matchWrap());
-        count.setOnClickListener(v -> incrementDhikr());
-        LinearLayout controls = row();
-        Button previous = button("‹", false);
-        adhkarNext = button("›", false);
-        controls.addView(previous, new LinearLayout.LayoutParams(0, dp(50), 1f));
-        View controlGap = new View(this);
-        controls.addView(controlGap, new LinearLayout.LayoutParams(dp(12), 1));
-        controls.addView(adhkarNext, new LinearLayout.LayoutParams(0, dp(50), 1f));
-        page.addView(controls);
-        previous.setOnClickListener(v -> showDhikr(Math.max(0, adhkarIndex - 1)));
-        adhkarNext.setOnClickListener(v -> showDhikr(Math.min(ADHKAR_ARABIC.length - 1, adhkarIndex + 1)));
         adhkarTitleView = title;
         showDhikr(adhkarIndex);
+    }
+
+    private void addAfterPrayerCounter(LinearLayout parent, String title, String arabic, String transliteration, int target) {
+        int index = afterPrayerCounters.size();
+        LinearLayout item = card();
+        item.setOnClickListener(v -> incrementAfterPrayer(index));
+        TextView heading = text(title + "  ·  " + target, 15, colors.text, true);
+        item.addView(heading);
+        TextView arabicView = text(arabic, 21, colors.heroMuted, true);
+        arabicView.setGravity(Gravity.CENTER);
+        arabicView.setTextDirection(View.TEXT_DIRECTION_RTL);
+        arabicView.setLineSpacing(dp(5), 1f);
+        item.addView(arabicView, matchWrap());
+        TextView latin = text(transliteration, 13, colors.muted, false);
+        latin.setGravity(Gravity.CENTER);
+        item.addView(latin, matchWrap());
+        TextView counter = text("0 / " + target, 17, colors.text, true);
+        counter.setGravity(Gravity.CENTER);
+        counter.setPadding(dp(14), dp(11), dp(14), dp(11));
+        counter.setBackground(roundRect(colors.surface, dp(18), colors.border));
+        LinearLayout.LayoutParams counterParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        counterParams.topMargin = dp(8);
+        item.addView(counter, counterParams);
+        counter.setOnClickListener(v -> incrementAfterPrayer(index));
+        afterPrayerCounters.add(counter);
+        LinearLayout.LayoutParams itemParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        itemParams.topMargin = dp(9);
+        parent.addView(item, itemParams);
     }
 
     private TextView adhkarTitleView;
 
     private void showDhikr(int index) {
-        adhkarIndex = Math.max(0, Math.min(ADHKAR_ARABIC.length - 1, index));
+        int previousIndex = adhkarIndex;
+        adhkarIndex = Math.max(0, Math.min(3, index));
         if (adhkarTitleView == null) return;
-        adhkarTitleView.setText(L(ADHKAR_TITLES[adhkarIndex]));
-        adhkarArabic.setText(ADHKAR_ARABIC[adhkarIndex]);
-        adhkarTransliteration.setText(ADHKAR_TRANSLITERATION[adhkarIndex]);
-        adhkarTranslation.setText(L(ADHKAR_TRANSLATIONS[adhkarIndex]));
-        adhkarSource.setText(ADHKAR_REFERENCES[adhkarIndex]);
-        adhkarSource.setVisibility(ADHKAR_REFERENCES[adhkarIndex].isEmpty() ? View.GONE : View.VISIBLE);
-        adhkarCounter.setText(adhkarCounts[adhkarIndex] + " / " + ADHKAR_TARGETS[adhkarIndex]);
-        adhkarPosition.setText((adhkarIndex + 1) + " / " + ADHKAR_ARABIC.length);
-        adhkarNext.setEnabled(adhkarIndex < ADHKAR_ARABIC.length - 1);
-        adhkarNext.setAlpha(adhkarIndex < ADHKAR_ARABIC.length - 1 ? 1f : 0.45f);
+        boolean dailyText = adhkarIndex < 2;
+        boolean images = adhkarIndex == 2;
+        dailyDhikrCard.setVisibility(dailyText ? View.VISIBLE : View.GONE);
+        carouselCard.setVisibility(images ? View.VISIBLE : View.GONE);
+        afterPrayerCard.setVisibility(adhkarIndex == 3 ? View.VISIBLE : View.GONE);
+        adhkarCounterBlock.setVisibility(adhkarIndex < 2 ? View.VISIBLE : View.GONE);
+        adhkarTitleView.setText(adhkarIndex == 2 ? "A supplication for light" : adhkarIndex == 3 ? "After prayer" : L(ADHKAR_TITLES[adhkarIndex]));
+        if (dailyText) {
+            adhkarArabic.setText(ADHKAR_ARABIC[adhkarIndex]);
+            adhkarTransliteration.setText(ADHKAR_TRANSLITERATION[adhkarIndex]);
+            adhkarTranslation.setText(L(ADHKAR_TRANSLATIONS[adhkarIndex]));
+            adhkarSource.setText(ADHKAR_REFERENCES[adhkarIndex]);
+            adhkarSource.setVisibility(ADHKAR_REFERENCES[adhkarIndex].isEmpty() ? View.GONE : View.VISIBLE);
+        }
+        adhkarCounter.setText(adhkarCounts[Math.min(adhkarIndex, 2)] + " / " + ADHKAR_TARGETS[Math.min(adhkarIndex, 2)]);
+        adhkarPosition.setText((adhkarIndex + 1) + " / 4");
+        if (adhkarCarouselPosition != null) adhkarCarouselPosition.setText((adhkarCarousel.getDisplayedChild() + 1) + " / 5");
+        if (adhkarIndex == 2 && previousIndex != 2 && !adhkarCarouselOpen && adhkarCarouselRequest != null) {
+            launchAdhkarCarousel();
+        }
+    }
+
+    private void launchAdhkarCarousel() {
+        if (adhkarCarouselOpen || adhkarCarouselRequest == null) return;
+        adhkarCarouselOpen = true;
+        adhkarCarouselRequest.launch(new Intent(this, AdhkarCarouselActivity.class));
     }
 
     private void incrementDhikr() {
-        if (adhkarCounts[adhkarIndex] >= ADHKAR_TARGETS[adhkarIndex]) return;
+        if (adhkarIndex >= 3 || adhkarCounts[adhkarIndex] >= ADHKAR_TARGETS[adhkarIndex]) return;
         adhkarCounts[adhkarIndex]++;
         store.edit().putInt("adhkar_count_" + adhkarIndex, adhkarCounts[adhkarIndex]).apply();
-        if (adhkarCounts[adhkarIndex] >= ADHKAR_TARGETS[adhkarIndex] && adhkarIndex < ADHKAR_ARABIC.length - 1) showDhikr(adhkarIndex + 1);
+        if (adhkarCounts[adhkarIndex] >= ADHKAR_TARGETS[adhkarIndex] && adhkarIndex < 3) showDhikr(adhkarIndex + 1);
         else showDhikr(adhkarIndex);
+    }
+
+    private void incrementAfterPrayer(int index) {
+        int[] targets = {3, 1, 33, 33, 33, 1};
+        if (index < 0 || index >= afterPrayerCounts.length || afterPrayerCounts[index] >= targets[index]) return;
+        afterPrayerCounts[index]++;
+        store.edit().putInt("after_prayer_count_" + index, afterPrayerCounts[index]).apply();
+        afterPrayerCounters.get(index).setText(afterPrayerCounts[index] + " / " + targets[index]);
+    }
+
+    private boolean isCarouselGesture(ScrollView scroll, float startY) {
+        if (adhkarCarousel == null || adhkarCarousel.getVisibility() != View.VISIBLE) return false;
+        int[] carouselLocation = new int[2];
+        int[] scrollLocation = new int[2];
+        adhkarCarousel.getLocationOnScreen(carouselLocation);
+        scroll.getLocationOnScreen(scrollLocation);
+        float touchY = scrollLocation[1] + startY;
+        return touchY >= carouselLocation[1] && touchY <= carouselLocation[1] + adhkarCarousel.getHeight();
+    }
+
+    private void moveAdhkarCarousel(int direction) {
+        if (adhkarCarousel == null) return;
+        int current = adhkarCarousel.getDisplayedChild();
+        int next = Math.max(0, Math.min(adhkarCarousel.getChildCount() - 1, current + direction));
+        if (next == current) {
+            if (direction > 0 && adhkarIndex == 2) showDhikr(3);
+            else if (direction < 0 && adhkarIndex == 2) showDhikr(1);
+            return;
+        }
+        adhkarCarousel.setDisplayedChild(next);
+        adhkarCarouselPosition.setText((next + 1) + " / " + adhkarCarousel.getChildCount());
     }
 
     private void shareCurrentDhikr() {
@@ -954,7 +1117,7 @@ class MainActivityV3 extends AppCompatActivity {
         }
         selectedMosque = profile;
         geofenceRadiusMetres = clamp(store.getInt("geofence_radius_" + profile.id,
-            store.getInt("geofence_radius", 100)), 50, 400);
+            store.getInt("geofence_radius", 100)), 20, 400);
         if (geofenceRadiusLabel != null) geofenceRadiusLabel.setText(L("Geofence radius · " + geofenceRadiusMetres + " m"));
         if (geofenceRadiusSeek != null) geofenceRadiusSeek.setProgress(geofenceRadiusMetres - 50);
         selectedSsids.clear();
@@ -1348,6 +1511,14 @@ class MainActivityV3 extends AppCompatActivity {
         if (active && (!wifi || !inside)) restoreSound(!wifi ? "Selected Wi-Fi left range" : "Geofence exited");
         if (active && ruleTimeEnabled && activeRestoreAt > 0 && now >= activeRestoreAt) restoreSound("Restore duration elapsed");
 
+        PrayerPhase phase = prayerPhase(now);
+        if (phase != displayPhase) {
+            displayPhase = phase;
+            colors = new UiPalette(isNightMode(), displayPhase);
+            recreate();
+            return;
+        }
+        refreshAdhkarCounts();
         updateHome(wifi, inside, candidatePrayer, candidateIqamaAt, now);
         updateImamPage();
     }
@@ -1384,9 +1555,19 @@ class MainActivityV3 extends AppCompatActivity {
         } else {
             homeNextPrayer.setText(L("Iqama schedule unavailable"));
         }
-        homeCountdownLabel.setText(L(active ? "NEXT IQAMA AFTER THIS SALAT" : "COUNTDOWN TO IQAMA"));
-        homeCountdown.setText(nextAt > 0 ? formatMs(nextAt - now) : "--:--:--");
-        if (homeCountdownRing != null) homeCountdownRing.setProgress(countdownProgress(now, nextAt));
+        boolean imamEndedThisSalat = targetAt > 0 && store.getLong("released_iqama_at", 0L) == targetAt;
+        boolean prayerOngoing = targetAt > 0 && now >= targetAt && now < PrayerWindow.restoresAt(targetAt, durationMinutes) && !imamEndedThisSalat;
+        if (prayerOngoing) {
+            long salatEndsAt = PrayerWindow.restoresAt(targetAt, durationMinutes);
+            homeCountdownLabel.setText(L("SALAT ENDS IN"));
+            homeCountdown.setText(formatMs(salatEndsAt - now));
+            if (homeCountdownRing != null) homeCountdownRing.setProgress(
+                Math.max(0f, Math.min(1f, (float) (salatEndsAt - now) / (durationMinutes * 60_000f))));
+        } else {
+            homeCountdownLabel.setText(L(displayPhase == PrayerPhase.PRE_IQAMA ? "IQAMA IN" : "COUNTDOWN TO IQAMA"));
+            homeCountdown.setText(nextAt > 0 ? formatMs(nextAt - now) : "--:--:--");
+            if (homeCountdownRing != null) homeCountdownRing.setProgress(countdownProgress(now, nextAt));
+        }
         boolean anyRuleEnabled = ruleWifiEnabled || ruleGeoEnabled || ruleTimeEnabled;
         homeModeStatus.setText(L(active ? "●  SALAT ACTIVE · SILENT" : !anyRuleEnabled ? "●  AUTOMATION PAUSED" : wifi && inside ? "●  PRESENCE READY · WAITING FOR IQAMA" : "●  WAITING FOR CONDITIONS"));
         homeModeStatus.setTextColor(active ? colors.good : anyRuleEnabled && wifi && inside ? colors.good : colors.waiting);
@@ -1412,6 +1593,22 @@ class MainActivityV3 extends AppCompatActivity {
         if (interval <= 0L) interval = 12L * 60L * 60L * 1000L;
         return Math.max(0f, Math.min(1f, (float) (iqamaAt - now) / interval));
     }
+
+    private PrayerPhase prayerPhase(long now) {
+        long iqamaAt = testIqamaAt > 0L ? testIqamaAt : 0L;
+        if (iqamaAt <= 0L && selectedMosque != null) {
+            PrayerSchedule.Event event = PrayerSchedule.currentOrNext(this, now, durationMinutes, selectedMosque.id);
+            if (event != null) iqamaAt = event.iqamaAt;
+        }
+        if (iqamaAt <= 0L) return PrayerPhase.COUNTDOWN;
+        if (store != null && store.getLong("released_iqama_at", 0L) == iqamaAt &&
+                now < PrayerWindow.restoresAt(iqamaAt, durationMinutes)) return PrayerPhase.COUNTDOWN;
+        if (now >= iqamaAt && now < PrayerWindow.restoresAt(iqamaAt, durationMinutes)) return PrayerPhase.PRAYER;
+        if (now >= PrayerWindow.silenceStartsAt(iqamaAt) && now < iqamaAt) return PrayerPhase.PRE_IQAMA;
+        return PrayerPhase.COUNTDOWN;
+    }
+
+    private enum PrayerPhase { COUNTDOWN, PRE_IQAMA, PRAYER }
 
     private void updateImamPage() {
         if (sessionStatus == null) return;
@@ -1460,6 +1657,8 @@ class MainActivityV3 extends AppCompatActivity {
     private void restoreSound(String reason) {
         if (!active) return;
         boolean imamRelease = reason.toLowerCase(Locale.ROOT).contains("imam");
+        boolean salatFinished = imamRelease || (activeRestoreAt > 0L && System.currentTimeMillis() >= activeRestoreAt);
+        if (salatFinished) resetAdhkarCounters();
         boolean restored = audioController.restore();
         if (!restored) {
             Toast.makeText(this, L("Restore pending · Sound access is required."), Toast.LENGTH_LONG).show();
@@ -1471,6 +1670,7 @@ class MainActivityV3 extends AppCompatActivity {
         activeRestoreAt = 0L;
         SharedPreferences.Editor edit = store.edit().putBoolean("mosque_active", false)
             .remove("active_iqama_at").remove("active_restore_at");
+        if (salatFinished) edit.remove("adhkar_reset_at");
         if (imamRelease) {
             edit.putLong("released_iqama_at", releasedIqama)
                 .putInt("imam_release_count", store.getInt("imam_release_count", 0) + 1);
@@ -1481,6 +1681,42 @@ class MainActivityV3 extends AppCompatActivity {
         BackgroundPrayerScheduler.scheduleNext(this);
         Toast.makeText(this, L("Restored " + AudioProfileController.modeName(audioController.currentMode()) + " · " + reason),
             Toast.LENGTH_SHORT).show();
+    }
+
+    private void resetAdhkarCounters() {
+        for (int i = 0; i < adhkarCounts.length; i++) adhkarCounts[i] = 0;
+        Arrays.fill(afterPrayerCounts, 0);
+        PrayerAlarmReceiver.resetAdhkar(store);
+        updateAfterPrayerCounters();
+        showDhikr(adhkarIndex);
+    }
+
+    private void refreshAdhkarCounts() {
+        boolean changed = false;
+        for (int i = 0; i < adhkarCounts.length; i++) {
+            int current = clamp(store.getInt("adhkar_count_" + i, 0), 0, ADHKAR_TARGETS[i]);
+            if (adhkarCounts[i] != current) {
+                adhkarCounts[i] = current;
+                changed = true;
+            }
+        }
+        int[] afterPrayerTargets = {3, 1, 33, 33, 33, 1};
+        for (int i = 0; i < afterPrayerCounts.length; i++) {
+            int current = clamp(store.getInt("after_prayer_count_" + i, 0), 0, afterPrayerTargets[i]);
+            if (afterPrayerCounts[i] != current) {
+                afterPrayerCounts[i] = current;
+                changed = true;
+            }
+        }
+        if (changed) updateAfterPrayerCounters();
+        if (changed) showDhikr(adhkarIndex);
+    }
+
+    private void updateAfterPrayerCounters() {
+        int[] targets = {3, 1, 33, 33, 33, 1};
+        for (int i = 0; i < afterPrayerCounters.size(); i++) {
+            afterPrayerCounters.get(i).setText(afterPrayerCounts[i] + " / " + targets[i]);
+        }
     }
 
     private void ensureWifiPermissionsAndScan() {
@@ -1647,7 +1883,7 @@ class MainActivityV3 extends AppCompatActivity {
         map.getSettings().setJavaScriptEnabled(true);
         map.getSettings().setDomStorageEnabled(false);
         map.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_DEFAULT);
-        map.getSettings().setUserAgentString("MosqueAutoSilent/0.9.3 (Android WebView)");
+        map.getSettings().setUserAgentString("MosqueAutoSilent/1.0.0 (Android WebView)");
         map.addJavascriptInterface(new Object() {
             @JavascriptInterface public void centerChanged(double latitude, double longitude) {
                 if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return;
@@ -1662,11 +1898,11 @@ class MainActivityV3 extends AppCompatActivity {
         String html = "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'>"
             + "<link rel='stylesheet' href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'/><style>html,body,#map{height:100%;margin:0;background:#0b3028} .leaflet-control-attribution{font-size:9px!important}</style>"
             + "<script src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'></script></head><body><div id='map'></div><script>"
-            + "const center=[" + mapCenterLatitude + "," + mapCenterLongitude + "];const map=L.map('map',{zoomControl:true}).setView(center,16);"
+            + "const center=[" + mapCenterLatitude + "," + mapCenterLongitude + "];const map=L.map('map',{zoomControl:true,maxZoom:19}).setView(center,18);"
             + "L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);"
             + "const marker=L.marker(center,{draggable:false}).addTo(map);const fence=L.circle(center,{radius:" + geofenceRadiusMetres + ",color:'#60d7b0',fillColor:'#60d7b0',fillOpacity:0.18,weight:3}).addTo(map);"
             + "map.on('click',e=>{const c=e.latlng;marker.setLatLng(c);fence.setLatLng(c);MosqueMap.centerChanged(c.lat,c.lng)});"
-            + "window.setFenceRadius=r=>fence.setRadius(r);window.setMapCenter=(lat,lon)=>{const c=[lat,lon];map.setView(c,16);marker.setLatLng(c);fence.setLatLng(c)};"
+            + "window.setFenceRadius=r=>fence.setRadius(r);window.setMapCenter=(lat,lon)=>{const c=[lat,lon];map.setView(c,18);marker.setLatLng(c);fence.setLatLng(c)};"
             + "</script></body></html>";
         map.loadDataWithBaseURL("https://mosqueautosilent.local/", html, "text/html", "UTF-8", null);
         return map;
@@ -1978,7 +2214,7 @@ class MainActivityV3 extends AppCompatActivity {
             canvas.drawArc(circle, -90f, 360f, false, paint);
             if (progress > 0f) {
                 paint.setShader(new SweepGradient(cx, cy,
-                    new int[]{Color.rgb(197, 239, 160), colors.good, Color.rgb(65, 204, 174), colors.good},
+                    new int[]{colors.phaseAccent, colors.phaseAccent, colors.phaseAccent, colors.phaseAccent},
                     new float[]{0f, 0.36f, 0.72f, 1f}));
                 canvas.save();
                 canvas.rotate(-90f, cx, cy);
@@ -1989,7 +2225,7 @@ class MainActivityV3 extends AppCompatActivity {
                 float endX = cx + (float) Math.cos(endAngle) * radius;
                 float endY = cy + (float) Math.sin(endAngle) * radius;
                 paint.setStyle(Paint.Style.FILL);
-                paint.setColor(Color.rgb(203, 241, 171));
+                paint.setColor(colors.phaseAccent);
                 canvas.drawCircle(endX, endY, dp(5), paint);
             }
 
@@ -2423,6 +2659,8 @@ class MainActivityV3 extends AppCompatActivity {
             case "Invocation for going to the mosque": return "دعاء الذهاب إلى المسجد";
             case "Share this dhikr": return "مشاركة هذا الذكر";
             case "Mark as read": return "تمت القراءة";
+            case "Previous dhikr": return "الذكر السابق";
+            case "Next dhikr": return "الذكر التالي";
             case "Choose one or more networks": return "اختر شبكة أو أكثر";
             case "Select mosque Wi-Fi networks": return "اختر شبكات واي فاي المسجد";
             case "Save networks": return "حفظ الشبكات";
@@ -2471,6 +2709,9 @@ class MainActivityV3 extends AppCompatActivity {
             case "OUTSIDE": return "خارج النطاق";
             case " m radius": return " م نصف قطر";
             case "COUNTDOWN TO IQAMA": return "العد التنازلي للإقامة";
+            case "IQAMA IN": return "الوقت حتى الإقامة";
+            case "SALAT ENDS IN": return "الوقت المتبقي للصلاة";
+            case "PRAYER TIME": return "وقت الصلاة";
             case "NEXT IQAMA AFTER THIS SALAT": return "الإقامة التالية بعد هذه الصلاة";
             case "●  SALAT ACTIVE · SILENT": return "●  الصلاة جارية · الهاتف صامت";
             case "●  PRESENCE READY · WAITING FOR IQAMA": return "●  الموقع جاهز · بانتظار الإقامة";
@@ -2531,6 +2772,10 @@ class MainActivityV3 extends AppCompatActivity {
             case "Simulate Wi-Fi presence": return "محاكاة وجود شبكة واي فاي";
             case "Overrides are for local testing and do not represent mosque-wide attendance.": return "هذه الإعدادات للاختبار المحلي ولا تمثل حضور المسجد كله.";
             case "DEVICE ACCESS": return "إذن الهاتف";
+            case "SCREEN-LOCKED OPERATION": return "العمل عند قفل الشاشة";
+            case "Open battery optimization settings": return "فتح إعدادات تحسين البطارية";
+            case "A wake-up alarm requests one Wi-Fi scan 60 seconds before Iqama, then checks again when silence should begin. Android can throttle background scans and delay alarms.": return "يطلب منبّه تنبيه فحص شبكة Wi-Fi قبل الإقامة بستين ثانية، ثم يعيد التحقق عند بدء الصمت. قد يحد Android من الفحص في الخلفية أو يؤخر المنبّهات.";
+            case "For reliable checks while the screen is locked, allow background location, keep Wi-Fi auto-join enabled, and set this app to Unrestricted battery use. On Samsung, also add it to Never sleeping apps.": return "لضمان التحقق عند قفل الشاشة، اسمح بالموقع في الخلفية وأبقِ الاتصال التلقائي بشبكة Wi-Fi مفعّلاً واجعل استخدام البطارية لهذا التطبيق غير مقيّد. على Samsung أضفه أيضاً إلى التطبيقات التي لا تنام مطلقاً.";
             case "Sound & Do Not Disturb access": return "إذن الصوت وعدم الإزعاج";
             case "Review app permissions": return "مراجعة أذونات التطبيق";
             case "Iqama times are not available for this date.": return "مواقيت الإقامة غير متاحة لهذا التاريخ.";
@@ -2612,6 +2857,8 @@ class MainActivityV3 extends AppCompatActivity {
             case "Invocation for going to the mosque": return "Invocation pour aller à la mosquée";
             case "Share this dhikr": return "Partager cette invocation";
             case "Mark as read": return "Marquer comme lu";
+            case "Previous dhikr": return "Invocation précédente";
+            case "Next dhikr": return "Invocation suivante";
             case "Choose one or more networks": return "Choisir un ou plusieurs réseaux";
             case "Select mosque Wi-Fi networks": return "Choisir les réseaux Wi-Fi de la mosquée";
             case "Save networks": return "Enregistrer les réseaux";
@@ -2643,6 +2890,9 @@ class MainActivityV3 extends AppCompatActivity {
             case "INSIDE": return "À L’INTÉRIEUR";
             case "OUTSIDE": return "À L’EXTÉRIEUR";
             case "COUNTDOWN TO IQAMA": return "COMPTE À REBOURS AVANT L’IQAMA";
+            case "IQAMA IN": return "TEMPS AVANT L’IQAMA";
+            case "SALAT ENDS IN": return "TEMPS RESTANT POUR LA PRIÈRE";
+            case "PRAYER TIME": return "DURÉE DE LA PRIÈRE";
             case "NEXT IQAMA AFTER THIS SALAT": return "PROCHAINE IQAMA APRÈS CETTE PRIÈRE";
             case "●  SALAT ACTIVE · SILENT": return "●  PRIÈRE EN COURS · MODE SILENCIEUX";
             case "●  PRESENCE READY · WAITING FOR IQAMA": return "●  PRÉSENCE CONFIRMÉE · EN ATTENTE DE L’IQAMA";
@@ -2713,6 +2963,10 @@ class MainActivityV3 extends AppCompatActivity {
             case "Simulate inside geofence": return "Simuler la présence dans la zone";
             case "Overrides are for local testing and do not represent mosque-wide attendance.": return "Ces options servent aux tests locaux et ne représentent pas la présence dans toute la mosquée.";
             case "DEVICE ACCESS": return "AUTORISATIONS DE L’APPAREIL";
+            case "SCREEN-LOCKED OPERATION": return "FONCTIONNEMENT ÉCRAN VERROUILLÉ";
+            case "Open battery optimization settings": return "Ouvrir les paramètres d’optimisation de la batterie";
+            case "A wake-up alarm requests one Wi-Fi scan 60 seconds before Iqama, then checks again when silence should begin. Android can throttle background scans and delay alarms.": return "Une alarme demande une recherche Wi-Fi 60 secondes avant l’iqama, puis vérifie à nouveau au début du silence. Android peut limiter les recherches en arrière-plan et retarder les alarmes.";
+            case "For reliable checks while the screen is locked, allow background location, keep Wi-Fi auto-join enabled, and set this app to Unrestricted battery use. On Samsung, also add it to Never sleeping apps.": return "Pour fiabiliser les vérifications écran verrouillé, autorisez la localisation en arrière-plan, gardez la connexion Wi-Fi automatique et réglez la batterie sur Sans restriction. Sur Samsung, ajoutez aussi l’application à Jamais en veille.";
             case "Sound & Do Not Disturb access": return "Accès au son et au mode Ne pas déranger";
             case "Review app permissions": return "Vérifier les autorisations de l’application";
             case "Iqama times are not available for this date.": return "Les horaires d’iqama ne sont pas disponibles pour cette date.";
@@ -2784,6 +3038,7 @@ class MainActivityV3 extends AppCompatActivity {
         schedulePrayerAlarms();
         BackgroundPrayerScheduler.scheduleNext(this);
         refreshAlarmAccessUi();
+        PrayerCountdownWidgetProvider.refresh(this);
         } catch (RuntimeException error) {
             Log.e(TAG, "Activity resume failed", error);
             showStartupFailure(error);
@@ -2800,6 +3055,7 @@ class MainActivityV3 extends AppCompatActivity {
         if (demoWifiSwitch != null && demoWifiSwitch.isChecked()) demoWifiSwitch.setChecked(false);
         if (demoGeoSwitch != null && demoGeoSwitch.isChecked()) demoGeoSwitch.setChecked(false);
         evaluateState();
+        PrayerCountdownWidgetProvider.refresh(this);
         super.onPause();
         handler.removeCallbacks(ticker);
         wifiScanner.unregister();
@@ -2815,19 +3071,37 @@ class MainActivityV3 extends AppCompatActivity {
     private static final class UiPalette {
         final int background, surface, text, muted, border;
         final int primaryAction, onPrimary, hero, heroMuted, green;
+        final int phaseAccent;
         final int good, goodSoft, waiting, waitingSoft, bad, badSoft, buttonSoft;
 
-        UiPalette(boolean dark) {
-            background = dark ? Color.rgb(7, 29, 24) : Color.rgb(239, 247, 241);
-            surface = dark ? Color.rgb(16, 53, 45) : Color.WHITE;
+        UiPalette(boolean dark, PrayerPhase phase) {
+            boolean orange = phase == PrayerPhase.PRE_IQAMA;
+            boolean red = phase == PrayerPhase.PRAYER;
+            phaseAccent = red ? (dark ? Color.rgb(255, 123, 113) : Color.rgb(195, 48, 48)) :
+                orange ? (dark ? Color.rgb(255, 195, 91) : Color.rgb(192, 111, 12)) :
+                (dark ? Color.rgb(105, 225, 183) : Color.rgb(23, 145, 103));
+            background = red ? (dark ? Color.rgb(31, 13, 16) : Color.rgb(255, 241, 240)) :
+                orange ? (dark ? Color.rgb(31, 24, 12) : Color.rgb(255, 248, 233)) :
+                (dark ? Color.rgb(7, 29, 24) : Color.rgb(239, 247, 241));
+            surface = red ? (dark ? Color.rgb(57, 24, 28) : Color.WHITE) :
+                orange ? (dark ? Color.rgb(54, 39, 17) : Color.WHITE) :
+                (dark ? Color.rgb(16, 53, 45) : Color.WHITE);
             text = dark ? Color.rgb(231, 245, 237) : Color.rgb(25, 56, 46);
-            muted = dark ? Color.rgb(169, 195, 182) : Color.rgb(98, 124, 109);
-            border = dark ? Color.rgb(43, 86, 72) : Color.rgb(211, 231, 217);
-            primaryAction = dark ? Color.rgb(19, 139, 105) : Color.rgb(17, 108, 79);
+            muted = dark ? Color.rgb(190, 195, 182) : Color.rgb(98, 105, 109);
+            border = red ? (dark ? Color.rgb(116, 50, 53) : Color.rgb(239, 194, 188)) :
+                orange ? (dark ? Color.rgb(111, 79, 33) : Color.rgb(239, 218, 177)) :
+                (dark ? Color.rgb(43, 86, 72) : Color.rgb(211, 231, 217));
+            primaryAction = red ? (dark ? Color.rgb(180, 48, 54) : Color.rgb(184, 46, 48)) :
+                orange ? (dark ? Color.rgb(177, 105, 20) : Color.rgb(183, 106, 12)) :
+                (dark ? Color.rgb(19, 139, 105) : Color.rgb(17, 108, 79));
             onPrimary = Color.WHITE;
-            hero = dark ? Color.rgb(9, 43, 35) : Color.rgb(22, 77, 58);
-            heroMuted = dark ? Color.rgb(169, 218, 197) : Color.rgb(201, 230, 212);
-            green = dark ? Color.rgb(105, 225, 183) : Color.rgb(23, 145, 103);
+            hero = red ? (dark ? Color.rgb(65, 23, 29) : Color.rgb(133, 34, 42)) :
+                orange ? (dark ? Color.rgb(65, 44, 16) : Color.rgb(139, 82, 16)) :
+                (dark ? Color.rgb(9, 43, 35) : Color.rgb(22, 77, 58));
+            heroMuted = red ? (dark ? Color.rgb(255, 196, 184) : Color.rgb(255, 222, 214)) :
+                orange ? (dark ? Color.rgb(255, 222, 166) : Color.rgb(255, 237, 204)) :
+                (dark ? Color.rgb(169, 218, 197) : Color.rgb(201, 230, 212));
+            green = phaseAccent;
             good = dark ? Color.rgb(98, 229, 186) : Color.rgb(15, 126, 86);
             goodSoft = dark ? Color.rgb(19, 67, 53) : Color.rgb(226, 244, 231);
             waiting = dark ? Color.rgb(236, 194, 101) : Color.rgb(155, 103, 12);

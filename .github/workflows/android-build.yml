@@ -22,12 +22,14 @@ jobs:
         run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
       - name: Run browser logic smoke tests
         run: node tests/demo_logic_smoke.js
-      - name: Run Android unit tests and build debug APK
+      - name: Run Android unit tests and build APKs
         working-directory: android
-        run: ./gradlew --no-daemon clean testDebugUnitTest assembleDebug
+        run: ./gradlew --no-daemon clean testDebugUnitTest assembleDebug assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: mosque-auto-silent-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: mosque-auto-silent-v1.5-apks
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 14

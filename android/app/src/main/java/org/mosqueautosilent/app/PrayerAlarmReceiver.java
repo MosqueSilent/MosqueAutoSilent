@@ -17,19 +17,33 @@ public final class PrayerAlarmReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
         SharedPreferences prefs = BackgroundPrayerScheduler.prefs(context);
         long now = System.currentTimeMillis();
+        if (BackgroundPrayerScheduler.ACTION_PRESENCE_SCAN.equals(intent.getAction())) {
+            BackgroundPrayerScheduler.requestPresenceScan(context);
+            BackgroundPrayerScheduler.scheduleNext(context);
+            return;
+        }
+        if (BackgroundPrayerScheduler.ACTION_ADHKAR_RESET.equals(intent.getAction())) {
+            long resetAt = prefs.getLong("adhkar_reset_at", 0L);
+            if (resetAt > now) BackgroundPrayerScheduler.scheduleAdhkarReset(context);
+            else if (resetAt > 0L) resetAdhkar(prefs);
+            BackgroundPrayerScheduler.scheduleNext(context);
+            return;
+        }
         if (BackgroundPrayerScheduler.ACTION_RESTORE.equals(intent.getAction())) {
             long restoreAt = prefs.getLong("active_restore_at", 0L);
             if (restoreAt > now) {
                 BackgroundPrayerScheduler.scheduleRestore(context, restoreAt);
                 return;
             }
-            restore(context, prefs);
+            restore(context, prefs, restoreAt > 0L && now >= restoreAt);
+            PrayerCountdownWidgetProvider.refresh(context);
             BackgroundPrayerScheduler.scheduleNext(context);
             return;
         }
 
         BackgroundPrayerScheduler.scheduleNext(context);
         evaluate(context, prefs, now);
+        PrayerCountdownWidgetProvider.refresh(context);
     }
 
     static void evaluate(Context context, SharedPreferences prefs, long now) {
@@ -38,10 +52,10 @@ public final class PrayerAlarmReceiver extends BroadcastReceiver {
         boolean geoRequired = prefs.getBoolean("rule_geofence_enabled", true);
         boolean active = prefs.getBoolean("mosque_active", false);
         if (!timeRule && !wifiRequired && !geoRequired) {
-            if (active) restore(context, prefs);
+            if (active) restore(context, prefs, false);
             return;
         }
-        boolean wifiPresent = !wifiRequired || isSelectedWifiConnected(context, prefs);
+        boolean wifiPresent = !wifiRequired || isSelectedWifiConnected(context, prefs) || isSelectedWifiVisible(context, prefs);
         boolean inside = !geoRequired || prefs.getBoolean(GeofenceReceiver.KEY_INSIDE, false);
         if (!wifiPresent || !inside) prefs.edit().putBoolean("released_until_presence_exit", false).commit();
         long iqamaAt = prefs.getLong("active_iqama_at", 0L);
@@ -74,7 +88,8 @@ public final class PrayerAlarmReceiver extends BroadcastReceiver {
             BackgroundPrayerScheduler.scheduleRestore(context, restoreAt);
         } else {
             long restoreAt = prefs.getLong("active_restore_at", 0L);
-            if (!wifiPresent || !inside || (restoreAt > 0L && now >= restoreAt)) restore(context, prefs);
+            if (!wifiPresent || !inside || (restoreAt > 0L && now >= restoreAt))
+                restore(context, prefs, restoreAt > 0L && now >= restoreAt);
         }
     }
 
@@ -91,14 +106,38 @@ public final class PrayerAlarmReceiver extends BroadcastReceiver {
         } catch (SecurityException ignored) { return false; }
     }
 
-    static void restore(Context context, SharedPreferences prefs) {
+    static boolean isSelectedWifiVisible(Context context, SharedPreferences prefs) {
+        List<String> selected = WifiProfileStore.loadAll(prefs, prefs.getString("selected_mosque_id", "tarfaya"));
+        if (selected.isEmpty()) return false;
+        try {
+            WifiManager wifi = (WifiManager) context.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wifi == null || !wifi.isWifiEnabled()) return false;
+            long nowMicros = android.os.SystemClock.elapsedRealtime() * 1000L;
+            for (android.net.wifi.ScanResult result : wifi.getScanResults()) {
+                if (selected.contains(result.SSID) && result.timestamp > 0L && nowMicros >= result.timestamp &&
+                        nowMicros - result.timestamp <= 120_000_000L) return true;
+            }
+        } catch (SecurityException ignored) { }
+        return false;
+    }
+
+    static void restore(Context context, SharedPreferences prefs, boolean salatFinished) {
         if (!prefs.getBoolean("mosque_active", false)) {
+            if (salatFinished) resetAdhkar(prefs);
             BackgroundPrayerScheduler.cancelRestore(context);
             return;
         }
+        if (salatFinished) resetAdhkar(prefs);
         if (new AudioProfileController(context).restore()) {
             prefs.edit().putBoolean("mosque_active", false).remove("active_iqama_at").remove("active_restore_at").commit();
             BackgroundPrayerScheduler.cancelRestore(context);
         }
+    }
+
+    static void resetAdhkar(SharedPreferences prefs) {
+        SharedPreferences.Editor edit = prefs.edit();
+        for (int i = 0; i < 3; i++) edit.remove("adhkar_count_" + i);
+        for (int i = 0; i < 6; i++) edit.remove("after_prayer_count_" + i);
+        edit.apply();
     }
 }

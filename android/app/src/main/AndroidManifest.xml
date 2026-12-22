@@ -24,12 +24,27 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".AdhkarCarouselActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+        <receiver android:name=".PrayerCountdownWidgetProvider"
+            android:exported="true"
+            android:permission="android.permission.BIND_APPWIDGET">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_countdown_widget_info" />
+        </receiver>
         <receiver
             android:name=".GeofenceReceiver"
             android:exported="false" />
         <receiver android:name=".PrayerAlarmReceiver" android:exported="false" />
         <receiver android:name=".WifiStateReceiver" android:exported="false">
-            <intent-filter><action android:name="android.net.wifi.STATE_CHANGE" /></intent-filter>
+            <intent-filter>
+                <action android:name="android.net.wifi.STATE_CHANGE" />
+                <action android:name="android.net.wifi.SCAN_RESULTS" />
+            </intent-filter>
         </receiver>
         <receiver
             android:name=".BootRestoreReceiver"

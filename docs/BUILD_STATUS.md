@@ -1,4 +1,24 @@
-# Build status for v0.9.3
+# Build status for v1.5
+
+## Final field-test update
+
+- Home shows a green countdown to Iqama, orange during the 30-second lead-in, then a red Salat countdown that drains to zero before the next Iqama countdown begins. The circular indicator counts down through both stages.
+- A native home-screen widget displays the countdown and a matching circular indicator, refreshing at minute intervals. Automation rules now live in Setup. Geofencing supports 20–400 m radii and opens the map at zoom 18.
+- Adhkar uses swipe navigation with no arrow controls, a five-image light supplication in a full-screen landscape carousel, and an after-prayer remembrance page. Tapping the Adhkar card or counter advances at its target; the separate “Mark as read” button is removed.
+- Adhkar counts reset after each scheduled salat end, even if the activity is closed or the silence session ended early. This includes the after-prayer repetitions. A local Imam release resets them immediately. The next reset is kept as a wake-up alarm and is recalculated after reboot.
+- The prayer scheduler now requests a one-off Wi-Fi scan 60 seconds before Iqama and checks presence again when silence starts 30 seconds before Iqama. The background check accepts a selected SSID that is currently connected or present in a fresh scan result; Wi-Fi scanning remains subject to Android throttling.
+- Setup now explains the background permissions and Samsung battery settings needed for locked-screen checks. Alarms use `RTC_WAKEUP` and exact idle alarms when Android grants exact-alarm access; Android, Doze, scan throttling, OEM battery controls, and force-stop can still delay or block them.
+- Version: `1.5` (version code `17`).
+
+## Final build verification
+
+- `assembleDebug assembleRelease` completed successfully with JDK 17.0.21, Gradle 8.11.1, Android SDK Platform 36, and Build-Tools 35.0.0. Release lint-vital analysis also completed.
+- Debug APK: [app-debug.apk](/D:/MosqueApp/android/app/build/outputs/apk/debug/app-debug.apk), 68,164,853 bytes, SHA-256 `c8d06cc4a97136aa46c564c27718b2767bdcaa615bd63605e2059123030c0dc8`. Package metadata reports version `1.5` / code `17`, min SDK `26`, target SDK `35`.
+- Release output: [app-release-unsigned.apk](/D:/MosqueApp/android/app/build/outputs/apk/release/app-release-unsigned.apk), 67,140,215 bytes, SHA-256 `836cffa525a529a23ccb55ddb300fc227ec7f494bc972ca35bc5516159fd7274`. This is an unsigned release build and cannot be installed until it is signed. The debug APK is the installable field-test build.
+- The repository workflow builds and uploads both APK variants as a GitHub Actions artifact after pushes affecting Android or tests.
+- Locked-screen behavior still needs testing on the Samsung Galaxy S23 Ultra. Android limits background Wi-Fi scans and can suppress them in Doze; the alarm's current-association check remains the fallback. Confirm precise/background location, exact-alarm access, Notification Policy Access, Wi-Fi auto-join, and Samsung's Unrestricted/Never sleeping settings. A force-stopped app cannot run until the user opens it again.
+
+## Previous implementation and verification (v0.9.3)
 
 ## Current implementation update
 
